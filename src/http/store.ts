@@ -185,10 +185,20 @@ export class Store {
     }
     if (this.findUser(name)) throw new Error(`User "${name}" already exists.`);
     const hash = await hashPassword(password);
-    const result = this.db
-      .prepare('INSERT INTO users (username, password_hash, role, created_at) VALUES (?, ?, ?, ?)')
-      .run(name, hash, role, now());
-    return this.getUser(Number(result.lastInsertRowid))!;
+    try {
+      // The insert is atomic: concurrent first-user creations cannot both see an empty database.
+      return this.tx(() => {
+        // The first user ever created becomes the administrator, no matter who creates it.
+        const effectiveRole: UserRole = this.countUsers() === 0 ? 'admin' : role;
+        const result = this.db
+          .prepare('INSERT INTO users (username, password_hash, role, created_at) VALUES (?, ?, ?, ?)')
+          .run(name, hash, effectiveRole, now());
+        return this.getUser(Number(result.lastInsertRowid))!;
+      });
+    } catch (err) {
+      if (String((err as Error).message).includes('UNIQUE')) throw new Error(`User "${name}" already exists.`);
+      throw err;
+    }
   }
 
   findUser(username: string): User | undefined {

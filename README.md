@@ -272,7 +272,7 @@ then run `/mcp` in Claude Code to authenticate.
 
 ### User management
 
-Users are managed in the web UI under **Administration** (visible to administrators only): open and close self-registration, create users, reset their passwords, promote or demote administrators. The last administrator cannot be deleted or demoted. On a fresh database, the first account – whether created in the setup page, the admin area or with `user add` – becomes the administrator.
+Users are managed in the web UI under **Administration** (visible to administrators only): open and close self-registration, create users, reset their passwords, promote or demote administrators. The last administrator cannot be deleted or demoted. On a fresh database, the first account created – via the setup page, self-registration or `user add` – becomes the administrator, atomically.
 
 The CLI works without a running server (useful for scripts and recovery):
 

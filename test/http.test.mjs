@@ -12,6 +12,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import nodemailer from 'nodemailer';
 import { verifyDownloadToken } from '../dist/http/download.js';
+import { Store } from '../dist/http/store.js';
 import { makePdf } from './fixtures.mjs';
 
 const imapHost = process.env.IMAP_TEST_HOST;
@@ -462,6 +463,13 @@ describe('http server first-run setup and administration', () => {
   const browser = new Browser(base2);
   let proc;
 
+  test('store: the first user ever created becomes the administrator, later ones do not', async () => {
+    const store = new Store(':memory:');
+    assert.equal((await store.createUser('first', 'longenoughpassword')).role, 'admin');
+    assert.equal((await store.createUser('second', 'longenoughpassword')).role, 'user');
+    store.close();
+  });
+
   before(async () => {
     proc = spawn(process.execPath, [serverPath, 'serve', '--read-write'], { env: env2, stdio: ['ignore', 'ignore', 'pipe'] });
     let log = '';
@@ -530,6 +538,19 @@ describe('http server first-run setup and administration', () => {
     assert.equal(res.status, 303);
     res = await browser.request('/signup');
     assert.equal(res.status, 200);
+    // The signup form must submit to the renamed endpoint, not the OAuth /register.
+    assert.match(await res.text(), /action="\/signup"/);
+    // A visitor can register through the form while registration is open.
+    // A separate browser: signing up replaces the session cookie with the new user's.
+    const visitor = new Browser(base2);
+    await visitor.request('/signup');
+    res = await visitor.request('/signup', {
+      method: 'POST',
+      form: { csrf: visitor.csrf(), next: '/account', username: 'carol', password: PASSWORD, password2: PASSWORD },
+    });
+    assert.equal(res.status, 303);
+    const list2 = execFileSync(process.execPath, [serverPath, 'user', 'list'], { env: env2 }).toString();
+    assert.match(list2, /^carol\tuser\t/m);
     res = await browser.request('/admin/registration', { method: 'POST', form: { csrf: browser.csrf(), enabled: '0' } });
     assert.equal(res.status, 303);
     res = await browser.request('/signup');

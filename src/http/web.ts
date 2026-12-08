@@ -240,8 +240,13 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     try {
       if (password !== req.body?.password2) throw new Error('Passwords do not match.');
-      // The first user ever created becomes the administrator.
-      const user = await store.createUser(username, password, 'admin');
+      // createUser makes the first user ever created the administrator, atomically.
+      const user = await store.createUser(username, password);
+      if (user.role !== 'admin') {
+        // A concurrent setup request won the race and created the administrator.
+        store.deleteUser(user.id);
+        return res.redirect(303, '/login');
+      }
       setCookie(res, SESSION_COOKIE, store.createSession(user.id, SESSION_TTL), SESSION_TTL);
       const notice =
         next === '/account'
