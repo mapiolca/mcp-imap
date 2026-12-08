@@ -299,7 +299,9 @@ export function translator(locale: Locale): Translator {
   const t = ((key: string, params?: Record<string, string | number>) => {
     let text = dict[key] ?? DICTS.en[key] ?? key;
     if (params) {
-      for (const [name, value] of Object.entries(params)) text = text.replaceAll(`{${name}}`, String(value));
+      // Callback so interpolation values are inserted literally; a plain string replacement
+      // would interpret `$&` and `$$` in values such as OAuth client names.
+      for (const [name, value] of Object.entries(params)) text = text.replaceAll(`{${name}}`, () => String(value));
     }
     return text;
   }) as Translator;
@@ -319,8 +321,22 @@ export function resolveLocale(serverLang: string, acceptLanguage: string | undef
   const setting = (serverLang || 'auto').trim().toLowerCase();
   if (setting === 'en' || setting === 'fr') return setting;
   if (setting !== 'auto' && LOCALES.includes(setting as Locale)) return setting as Locale;
-  for (const part of (acceptLanguage ?? '').split(',')) {
-    const tag = part.split(';')[0]?.trim().toLowerCase() ?? '';
+  // Accept-Language entries with their quality weights; q=0 means explicitly unacceptable.
+  // The stable sort keeps the header order between entries of equal weight.
+  const entries = (acceptLanguage ?? '')
+    .split(',')
+    .map((part) => {
+      const [tag, ...params] = part.split(';').map((s) => s.trim());
+      let q = 1;
+      for (const p of params) {
+        const m = p.toLowerCase().match(/^q=([0-9]*\.?[0-9]+)$/);
+        if (m) q = Number.parseFloat(m[1]);
+      }
+      return { tag: (tag ?? '').toLowerCase(), q: Number.isFinite(q) ? q : 0 };
+    })
+    .filter((e) => e.tag && e.q > 0)
+    .sort((a, b) => b.q - a.q);
+  for (const { tag } of entries) {
     const base = tag.split('-')[0];
     if (LOCALES.includes(base as Locale)) return base as Locale;
   }

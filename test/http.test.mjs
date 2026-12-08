@@ -462,9 +462,16 @@ describe('http server', () => {
     assert.equal(resolveLocale('auto', 'de-DE', 'fr'), 'fr');
     assert.equal(resolveLocale('fr', 'en-US,en;q=0.9', 'en'), 'en');
     assert.equal(resolveLocale('en', 'fr-FR', ''), 'en', 'empty user preference falls through');
+    // Accept-Language quality weights: q=0 is explicitly unacceptable, higher q wins.
+    assert.equal(resolveLocale('auto', 'fr;q=0,en;q=1'), 'en', 'q=0 language must not be picked');
+    assert.equal(resolveLocale('auto', 'fr;q=0.1,en;q=0.9'), 'en', 'higher weight wins');
+    assert.equal(resolveLocale('auto', 'de;q=0.9,fr;q=0.8,en;q=0.3'), 'fr', 'best supported language wins');
     const t = translator('fr');
     assert.equal(t.locale, 'fr');
     assert.equal(t('notice.accountAdded', { name: 'default' }), 'Compte « default » ajouté.');
+    // Interpolation values are inserted literally, without replacement-pattern interpretation.
+    assert.equal(t('notice.accountAdded', { name: 'Budget $$' }), 'Compte « Budget $$ » ajouté.');
+    assert.equal(t('notice.accountAdded', { name: 'a$&b' }), 'Compte « a$&b » ajouté.');
     assert.equal(translateError('Invalid account name.', t), 'Nom de compte invalide.');
     assert.equal(translateError('IMAP host, username and password are required.', t), 'Serveur IMAP, identifiant et mot de passe requis.');
     assert.equal(translateError('connection refused', t), 'connection refused', 'unknown errors pass through unchanged');
