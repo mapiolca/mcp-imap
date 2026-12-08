@@ -448,4 +448,29 @@ describe('http server', () => {
     assert.equal(location.searchParams.get('error'), 'access_denied');
     assert.equal(location.searchParams.get('state'), 's1');
   });
+
+  test('web UI language follows MCP_IMAP_LANG and Accept-Language', async () => {
+    const { resolveLocale, translateError, translator } = await import('../dist/http/i18n.js');
+
+    // Unit level: locale resolution and error translation.
+    assert.equal(resolveLocale('auto', 'fr-CA,fr;q=0.9,en;q=0.5'), 'fr');
+    assert.equal(resolveLocale('auto', 'de-DE,de;q=0.9'), 'en');
+    assert.equal(resolveLocale('auto', undefined), 'en');
+    assert.equal(resolveLocale('fr', 'de-DE'), 'fr');
+    assert.equal(resolveLocale('en', 'fr-FR'), 'en');
+    const t = translator('fr');
+    assert.equal(t.locale, 'fr');
+    assert.equal(t('notice.accountAdded', { name: 'default' }), 'Compte « default » ajouté.');
+    assert.equal(translateError('Invalid account name.', t), 'Nom de compte invalide.');
+    assert.equal(translateError('IMAP host, username and password are required.', t), 'Serveur IMAP, identifiant et mot de passe requis.');
+    assert.equal(translateError('connection refused', t), 'connection refused', 'unknown errors pass through unchanged');
+
+    // Integration level: the default server (no MCP_IMAP_LANG) picks the browser language.
+    const enHtml = await (await fetch(`${base}/login`)).text();
+    assert.match(enHtml, /<html lang="en">/);
+    assert.match(enHtml, /Sign in to mcp-imap/);
+    const frHtml = await (await fetch(`${base}/login`, { headers: { 'accept-language': 'fr-FR,fr;q=0.9' } })).text();
+    assert.match(frHtml, /<html lang="fr">/);
+    assert.match(frHtml, /Connexion à mcp-imap/);
+  });
 });
