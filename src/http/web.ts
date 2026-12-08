@@ -10,11 +10,13 @@ import { grantableScopes, normalizeScopes } from './oauth.js';
 import type { MailAccountSettings, Store, User } from './store.js';
 import {
   accountPage,
+  adminPage,
   consentPage,
   editAccountPage,
   loginPage,
   messagePage,
   registerPage,
+  setupPage,
   STYLE,
 } from './views.js';
 
@@ -243,15 +245,62 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
     res.set('Cache-Control', 'public, max-age=3600').type('css').send(STYLE);
   });
 
-  router.get('/', (_req, res) => res.redirect(302, '/account'));
+  router.get('/', (_req, res) => res.redirect(302, store.countUsers() === 0 ? '/setup' : '/account'));
+
+  /** Whether visitors may create their own account: admin-managed setting, initialized from the environment. */
+  const allowRegistration = () => {
+    const stored = store.getSetting('allow_registration');
+    return stored === undefined ? config.allowRegistration : stored === '1';
+  };
+
+  // ---- first-run setup ------------------------------------------------------------------------
+
+  router.get('/setup', (req, res) => {
+    if (store.countUsers() > 0) return res.redirect(303, '/login');
+    const next = safeNext(req.query.next);
+    const t = tOf(req);
+    render(res, setupPage({ title: t('setup.title'), t, csrf: csrfToken(req, res), next, ...signInContext(next) }));
+  });
+
+  router.post('/setup', loginLimiter, async (req, res) => {
+    if (store.countUsers() > 0) return res.redirect(303, '/login');
+    if (!checkCsrf(req)) return forbidden(req, res);
+    const next = safeNext(req.body?.next);
+    const t = tOf(req);
+    const username = str(req.body?.username);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    try {
+      if (password !== req.body?.password2) throw new Error('Passwords do not match.');
+      // The first user ever created becomes the administrator.
+      const user = await store.createUser(username, password, 'admin');
+      setCookie(res, SESSION_COOKIE, store.createSession(user.id, SESSION_TTL), SESSION_TTL);
+      const notice = next === '/account' ? `?notice=${encodeURIComponent(t('notice.adminCreated'))}` : '';
+      res.redirect(303, `${next}${notice}`);
+    } catch (err) {
+      render(
+        res,
+        setupPage({
+          title: t('setup.title'),
+          t,
+          csrf: csrfToken(req, res),
+          next,
+          username,
+          error: translateError((err as Error).message, t),
+          ...signInContext(next),
+        }),
+        400,
+      );
+    }
+  });
 
   // ---- login / logout / registration ----------------------------------------------------------
 
   router.get('/login', (req, res) => {
     const next = safeNext(req.query.next);
+    if (store.countUsers() === 0) return res.redirect(303, `/setup?next=${encodeURIComponent(next)}`);
     if (currentUser(req)) return res.redirect(303, next);
     const t = tOf(req);
-    render(res, loginPage({ title: t('login.title'), t, csrf: csrfToken(req, res), next, allowRegistration: config.allowRegistration, ...signInContext(next) }));
+    render(res, loginPage({ title: t('login.title'), t, csrf: csrfToken(req, res), next, allowRegistration: allowRegistration(), ...signInContext(next) }));
   });
 
   router.post('/login', loginLimiter, async (req, res) => {
@@ -263,7 +312,7 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
     if (!user) {
       return render(
         res,
-        loginPage({ title: t('login.title'), t, csrf: csrfToken(req, res), next, username, allowRegistration: config.allowRegistration, error: t('login.invalid'), ...signInContext(next) }),
+        loginPage({ title: t('login.title'), t, csrf: csrfToken(req, res), next, username, allowRegistration: allowRegistration(), error: t('login.invalid'), ...signInContext(next) }),
         401,
       );
     }
@@ -282,14 +331,14 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
   });
 
   router.get('/register', (req, res) => {
-    if (!config.allowRegistration) return res.redirect(303, '/login');
+    if (!allowRegistration()) return res.redirect(303, '/login');
     const next = safeNext(req.query.next);
     const t = tOf(req);
     render(res, registerPage({ title: t('register.title'), t, csrf: csrfToken(req, res), next, ...signInContext(next) }));
   });
 
   router.post('/register', loginLimiter, async (req, res) => {
-    if (!config.allowRegistration) return res.redirect(303, '/login');
+    if (!allowRegistration()) return res.redirect(303, '/login');
     if (!checkCsrf(req)) return forbidden(req, res);
     const next = safeNext(req.body?.next);
     const t = tOf(req);
@@ -495,6 +544,112 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
       }
       store.deleteSessionsOfUser(user.id, parseCookies(req)[SESSION_COOKIE]);
       res.redirect(303, `/account?notice=${encodeURIComponent(t('password.changed'))}`);
+    }),
+  );
+
+  // ---- administration -------------------------------------------------------------------------
+
+  /** Route wrapper on top of `authed` that additionally requires an administrator. */
+  const admined = (fn: (req: Request, res: Response, user: User) => unknown) =>
+    authed((req, res, user) => {
+      const t = tOf(req);
+      if (user.role !== 'admin') {
+        return render(
+          res,
+          messagePage({
+            title: t('msg.error'),
+            t,
+            user,
+            csrf: csrfToken(req, res),
+            heading: t('msg.rejected'),
+            text: t('err.adminRequired'),
+          }),
+          403,
+        );
+      }
+      return fn(req, res, user);
+    });
+
+  const showAdmin = (req: Request, res: Response, user: User, extra: { error?: string; notice?: string } = {}, status = 200) => {
+    const t = tOf(req);
+    return render(
+      res,
+      adminPage({
+        title: t('admin.title'),
+        t,
+        user,
+        csrf: csrfToken(req, res),
+        users: store.listUsers().map((u) => ({ ...u, accounts: store.listMailAccounts(u.id).length })),
+        allowRegistration: allowRegistration(),
+        ...extra,
+      }),
+      status,
+    );
+  };
+
+  router.get(
+    '/admin',
+    admined((req, res, user) => {
+      const notice = typeof req.query.notice === 'string' ? req.query.notice.slice(0, 300) : undefined;
+      showAdmin(req, res, user, { notice });
+    }),
+  );
+
+  router.post(
+    '/admin/registration',
+    admined((req, res) => {
+      const enable = req.body?.enabled === '1';
+      store.setSetting('allow_registration', enable ? '1' : '0');
+      res.redirect(303, `/admin?notice=${encodeURIComponent(tOf(req)(enable ? 'notice.regEnabled' : 'notice.regDisabled'))}`);
+    }),
+  );
+
+  router.post(
+    '/admin/users',
+    admined(async (req, res, user) => {
+      const t = tOf(req);
+      const username = str(req.body?.username);
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+      try {
+        const created = await store.createUser(username, password);
+        res.redirect(303, `/admin?notice=${encodeURIComponent(t('notice.userCreated', { name: created.username }))}`);
+      } catch (err) {
+        showAdmin(req, res, user, { error: translateError((err as Error).message, t) }, 400);
+      }
+    }),
+  );
+
+  router.post(
+    '/admin/users/:id/role',
+    admined((req, res) => {
+      const target = store.getUser(Number(req.params.id));
+      if (!target) throw new Error('User not found.');
+      store.setUserRole(target.id, req.body?.role === 'admin' ? 'admin' : 'user');
+      res.redirect(303, `/admin?notice=${encodeURIComponent(tOf(req)('notice.roleChanged'))}`);
+    }),
+  );
+
+  router.post(
+    '/admin/users/:id/delete',
+    admined((req, res, user) => {
+      const target = store.getUser(Number(req.params.id));
+      if (!target) throw new Error('User not found.');
+      if (target.id === user.id) throw new Error('You cannot delete your own account.');
+      store.deleteUser(target.id);
+      onUserChanged(target.id);
+      res.redirect(303, `/admin?notice=${encodeURIComponent(tOf(req)('notice.userDeleted'))}`);
+    }),
+  );
+
+  router.post(
+    '/admin/password',
+    admined(async (req, res) => {
+      const t = tOf(req);
+      const target = store.getUser(Number(req.body?.user_id));
+      if (!target) throw new Error('User not found.');
+      await store.setPassword(target.id, typeof req.body?.password === 'string' ? req.body.password : '');
+      store.deleteSessionsOfUser(target.id);
+      res.redirect(303, `/admin?notice=${encodeURIComponent(t('notice.passwordReset', { name: target.username }))}`);
     }),
   );
 
