@@ -1,5 +1,5 @@
 import type { AccessLevel } from '../config.js';
-import type { Translator } from './i18n.js';
+import { LOCALES, type Translator } from './i18n.js';
 import type { Grant, MailAccount, User } from './store.js';
 import { SCOPES } from './oauth.js';
 
@@ -258,7 +258,19 @@ export function accountPage(
 <form method="post" action="/account/password"><input type="hidden" name="csrf" value="${csrf}">
 <label>${esc(t('password.current'))}</label><input type="password" name="current" autocomplete="current-password" required>
 <label>${esc(t('password.new'))}</label><input type="password" name="password" autocomplete="new-password" minlength="10" required>
-<div class="actions"><button type="submit">${esc(t('password.change'))}</button></div></form></div>`,
+<div class="actions"><button type="submit">${esc(t('password.change'))}</button></div></form></div>
+<div class="card"><h2>${esc(t('account.language'))}</h2>
+<form method="post" action="/account/lang"><input type="hidden" name="csrf" value="${csrf}">
+${['', 'en', 'fr']
+  .map(
+    (lang) =>
+      `<label class="check"><input type="radio" name="lang" value="${lang}"${(opts.user?.lang ?? '') === lang ? ' checked' : ''}> ${
+        lang === '' ? esc(t('lang.auto')) : esc(lang === 'en' ? 'English' : 'Français')
+      }</label>`,
+  )
+  .join('\n')}
+<p class="muted">${esc(t('lang.autoHint', { locales: LOCALES.map((l) => t(`lang.name.${l}`)).join(' / ') }))}</p>
+<div class="actions"><button type="submit">${esc(t('btn.save'))}</button></div></form></div>`,
   );
 }
 

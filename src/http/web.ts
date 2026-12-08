@@ -183,8 +183,9 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
 
   const render = (res: Response, html: string, status = 200) => res.status(status).type('html').send(html);
 
-  /** UI language of a request: `MCP_IMAP_LANG` if set, otherwise the browser's `Accept-Language`. */
-  const tOf = (req: Request): Translator => translator(resolveLocale(config.lang, req.headers['accept-language']));
+  /** UI language of a request: the user's choice from the account page, then `MCP_IMAP_LANG`, then `Accept-Language`. */
+  const tOf = (req: Request, user = currentUser(req)): Translator =>
+    translator(resolveLocale(config.lang, req.headers['accept-language'], user?.lang));
 
   /** Where the user signs in: server host and, during an OAuth flow, the requesting application. */
   const signInContext = (next: string) => {
@@ -466,6 +467,16 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
       store.deleteGrant(user.id, Number(req.params.id));
       onUserChanged(user.id);
       res.redirect(303, `/account?notice=${encodeURIComponent(tOf(req)('notice.revoked'))}`);
+    }),
+  );
+
+  router.post(
+    '/account/lang',
+    authed((req, res, user) => {
+      const lang = ['', 'en', 'fr'].includes(String(req.body?.lang)) ? String(req.body?.lang) : '';
+      store.setUserLang(user.id, lang);
+      const t = translator(resolveLocale(config.lang, req.headers['accept-language'], lang));
+      res.redirect(303, `/account?notice=${encodeURIComponent(t('notice.langSaved'))}`);
     }),
   );
 

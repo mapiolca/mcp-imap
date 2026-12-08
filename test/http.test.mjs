@@ -458,6 +458,10 @@ describe('http server', () => {
     assert.equal(resolveLocale('auto', undefined), 'en');
     assert.equal(resolveLocale('fr', 'de-DE'), 'fr');
     assert.equal(resolveLocale('en', 'fr-FR'), 'en');
+    // The user's choice (account page) wins over the server setting and the browser.
+    assert.equal(resolveLocale('auto', 'de-DE', 'fr'), 'fr');
+    assert.equal(resolveLocale('fr', 'en-US,en;q=0.9', 'en'), 'en');
+    assert.equal(resolveLocale('en', 'fr-FR', ''), 'en', 'empty user preference falls through');
     const t = translator('fr');
     assert.equal(t.locale, 'fr');
     assert.equal(t('notice.accountAdded', { name: 'default' }), 'Compte « default » ajouté.');
@@ -472,5 +476,16 @@ describe('http server', () => {
     const frHtml = await (await fetch(`${base}/login`, { headers: { 'accept-language': 'fr-FR,fr;q=0.9' } })).text();
     assert.match(frHtml, /<html lang="fr">/);
     assert.match(frHtml, /Connexion à mcp-imap/);
+
+    // Integration level: a logged-in user forces a language from the account page.
+    await browser.request('/account/lang', { method: 'POST', form: { csrf: browser.csrf(), lang: 'fr' } });
+    const accountFr = await (await browser.request('/account')).text();
+    assert.match(accountFr, /<html lang="fr">/);
+    assert.match(accountFr, /Votre serveur MCP/);
+    // ... and back to automatic.
+    await browser.request('/account/lang', { method: 'POST', form: { csrf: browser.csrf(), lang: '' } });
+    const accountEn = await (await browser.request('/account')).text();
+    assert.match(accountEn, /<html lang="en">/);
+    assert.match(accountEn, /Your MCP server/);
   });
 });

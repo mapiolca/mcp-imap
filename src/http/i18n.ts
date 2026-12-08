@@ -76,6 +76,13 @@ const en: Record<string, string> = {
   'account.addMailAccount': 'Add mail account',
   'account.connectedApps': 'Connected applications',
   'account.changePassword': 'Change password',
+  'account.language': 'Language',
+  'lang.auto': 'Automatic (browser language)',
+  'lang.name.en': 'English',
+  'lang.name.fr': 'French',
+  'lang.autoHint':
+    'The server default applies when the browser does not ask for a supported language ({locales}).',
+  'notice.langSaved': 'Language saved.',
   'account.noAccounts': 'No mail accounts yet.',
   'account.noApps': 'No applications connected.',
   'account.colName': 'Name / permissions',
@@ -209,6 +216,13 @@ const fr: Record<string, string> = {
   'account.addMailAccount': 'Ajouter un compte mail',
   'account.connectedApps': 'Applications connectées',
   'account.changePassword': 'Changer le mot de passe',
+  'account.language': 'Langue',
+  'lang.auto': 'Automatique (langue du navigateur)',
+  'lang.name.en': 'anglais',
+  'lang.name.fr': 'français',
+  'lang.autoHint':
+    'La valeur par défaut du serveur s’applique lorsque le navigateur ne demande aucune langue prise en charge ({locales}).',
+  'notice.langSaved': 'Langue enregistrée.',
   'account.noAccounts': 'Aucun compte mail pour le moment.',
   'account.noApps': 'Aucune application connectée.',
   'account.colName': 'Nom / permissions',
@@ -294,10 +308,14 @@ export function translator(locale: Locale): Translator {
 }
 
 /**
- * Resolves the locale of a request. `serverLang` is `MCP_IMAP_LANG` (`en`, `fr` or `auto`, default `auto`):
- * with `auto` the browser's `Accept-Language` header decides, falling back to English.
+ * Resolves the locale of a request, in order of precedence:
+ * 1. `userLang` – the logged-in user's choice from the account page ('en' or 'fr', '' = not set)
+ * 2. `serverLang` – `MCP_IMAP_LANG` (`en`, `fr` or `auto`, default `auto`)
+ * 3. with `auto` the browser's `Accept-Language` header decides, falling back to English.
  */
-export function resolveLocale(serverLang: string, acceptLanguage?: string): Locale {
+export function resolveLocale(serverLang: string, acceptLanguage: string | undefined, userLang?: string): Locale {
+  const user = (userLang ?? '').trim().toLowerCase();
+  if (user === 'en' || user === 'fr') return user;
   const setting = (serverLang || 'auto').trim().toLowerCase();
   if (setting === 'en' || setting === 'fr') return setting;
   if (setting !== 'auto' && LOCALES.includes(setting as Locale)) return setting as Locale;
