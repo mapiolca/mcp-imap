@@ -262,7 +262,7 @@ then run `/mcp` in Claude Code to authenticate.
 | `MCP_IMAP_HTTP_PORT` | `3000` | Port |
 | `MCP_IMAP_TLS_CERT` / `MCP_IMAP_TLS_KEY` | – | PEM files to serve HTTPS directly |
 | `MCP_IMAP_DB` | `./data/mcp-imap.db` | SQLite database |
-| `MCP_IMAP_ALLOW_REGISTRATION` | `false` | Initial value of self-registration on `/register`; administrators can open and close it any time in the web UI (`/admin`) |
+| `MCP_IMAP_ALLOW_REGISTRATION` | `false` | Initial value of self-registration on `/signup`; administrators can open and close it any time in the web UI (`/admin`) |
 | `MCP_IMAP_TRUST_PROXY` | `false` | Trust `X-Forwarded-*` from one reverse proxy |
 | `MCP_IMAP_ACCESS_TOKEN_TTL` | `3600` | Access token lifetime in seconds |
 | `MCP_IMAP_REFRESH_TOKEN_TTL` | `2592000` | Refresh token lifetime in seconds (30 days) |

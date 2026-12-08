@@ -86,7 +86,7 @@ export function loginPage(
 <div class="actions"><button type="submit">Sign in</button></div></form>
 ${
   opts.allowRegistration
-    ? `<p class="muted">No account yet? <a href="/register?next=${encodeURIComponent(opts.next)}">Create one</a>.</p>`
+    ? `<p class="muted">No account yet? <a href="/signup?next=${encodeURIComponent(opts.next)}">Create one</a>.</p>`
     : ''
 }</div>`,
   );

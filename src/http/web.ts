@@ -292,13 +292,16 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
     res.redirect(303, '/login');
   });
 
-  router.get('/register', (req, res) => {
+  // The OAuth authorization server already serves POST /register (dynamic client
+  // registration) and Express answers GET /register with 405, so the web
+  // self-registration page lives at /signup.
+  router.get('/signup', (req, res) => {
     if (!allowRegistration()) return res.redirect(303, '/login');
     const next = safeNext(req.query.next);
     render(res, registerPage({ title: 'Create account', csrf: csrfToken(req, res), next, ...signInContext(next) }));
   });
 
-  router.post('/register', loginLimiter, async (req, res) => {
+  router.post('/signup', loginLimiter, async (req, res) => {
     if (!allowRegistration()) return res.redirect(303, '/login');
     if (!checkCsrf(req)) return forbidden(req, res);
     const next = safeNext(req.body?.next);

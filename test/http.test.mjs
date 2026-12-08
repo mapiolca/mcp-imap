@@ -524,15 +524,15 @@ describe('http server first-run setup and administration', () => {
     assert.equal(res.status, 400);
 
     // Self-registration is closed by default, can be opened and closed by the admin.
-    res = await browser.request('/register');
+    res = await browser.request('/signup');
     assert.equal(res.status, 303);
     res = await browser.request('/admin/registration', { method: 'POST', form: { csrf: browser.csrf(), enabled: '1' } });
     assert.equal(res.status, 303);
-    res = await browser.request('/register');
+    res = await browser.request('/signup');
     assert.equal(res.status, 200);
     res = await browser.request('/admin/registration', { method: 'POST', form: { csrf: browser.csrf(), enabled: '0' } });
     assert.equal(res.status, 303);
-    res = await browser.request('/register');
+    res = await browser.request('/signup');
     assert.equal(res.status, 303);
   });
 
