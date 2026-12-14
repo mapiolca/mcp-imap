@@ -271,8 +271,13 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     try {
       if (password !== req.body?.password2) throw new Error('Passwords do not match.');
-      // The first user ever created becomes the administrator.
-      const user = await store.createUser(username, password, 'admin');
+      // createUser makes the first user ever created the administrator, atomically.
+      const user = await store.createUser(username, password);
+      if (user.role !== 'admin') {
+        // A concurrent setup request won the race and created the administrator.
+        store.deleteUser(user.id);
+        return res.redirect(303, '/login');
+      }
       setCookie(res, SESSION_COOKIE, store.createSession(user.id, SESSION_TTL), SESSION_TTL);
       const notice = next === '/account' ? `?notice=${encodeURIComponent(t('notice.adminCreated'))}` : '';
       res.redirect(303, `${next}${notice}`);
@@ -330,14 +335,17 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
     res.redirect(303, '/login');
   });
 
-  router.get('/register', (req, res) => {
+  // The OAuth authorization server already serves POST /register (dynamic client
+  // registration) and Express answers GET /register with 405, so the web
+  // self-registration page lives at /signup.
+  router.get('/signup', (req, res) => {
     if (!allowRegistration()) return res.redirect(303, '/login');
     const next = safeNext(req.query.next);
     const t = tOf(req);
     render(res, registerPage({ title: t('register.title'), t, csrf: csrfToken(req, res), next, ...signInContext(next) }));
   });
 
-  router.post('/register', loginLimiter, async (req, res) => {
+  router.post('/signup', loginLimiter, async (req, res) => {
     if (!allowRegistration()) return res.redirect(303, '/login');
     if (!checkCsrf(req)) return forbidden(req, res);
     const next = safeNext(req.body?.next);
