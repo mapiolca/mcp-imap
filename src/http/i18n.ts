@@ -35,6 +35,37 @@ const en: Record<string, string> = {
   'register.already': 'Already registered? <a href="{href}">Sign in</a>.',
   'register.mismatch': 'Passwords do not match.',
 
+  'setup.title': 'Initial setup',
+  'setup.heading': 'Create the administrator account',
+  'setup.intro':
+    'No user exists yet. The first account created becomes the administrator: it can manage users and\nwhether self-registration is open.',
+  'setup.submit': 'Create administrator',
+
+  'nav.admin': 'Administration',
+
+  'admin.title': 'Administration',
+  'admin.registration': 'Self-registration',
+  'admin.registrationHint': 'When enabled, anyone can create their own account from the login page.',
+  'admin.registrationState': 'Current state: <strong>{state}</strong>',
+  'admin.regState.on': 'open',
+  'admin.regState.off': 'closed',
+  'admin.regEnable': 'Open self-registration',
+  'admin.regDisable': 'Close self-registration',
+  'admin.users': 'Users',
+  'admin.colUser': 'User / role',
+  'admin.colAccounts': 'Mail accounts',
+  'admin.colCreated': 'Created',
+  'admin.you': ' (you)',
+  'admin.role.admin': 'Administrator',
+  'admin.role.user': 'User',
+  'admin.makeAdmin': 'Make administrator',
+  'admin.makeUser': 'Make regular user',
+  'admin.addUser': 'Add a user',
+  'admin.resetPassword': 'Reset a user’s password',
+  'admin.resetSelect': 'User',
+  'admin.resetSubmit': 'Set password',
+  'admin.resetHint': 'The user’s other sessions are signed out.',
+
   'consent.title': 'Authorize',
   'consent.heading': 'Authorize access',
   'consent.intro': '<strong>{client}</strong> wants to access your mailboxes.',
@@ -137,6 +168,15 @@ const en: Record<string, string> = {
   'notice.accountDeleted': 'Account deleted.',
   'notice.revoked': 'Access revoked.',
 
+  'notice.adminCreated':
+    'Administrator account created. Manage users and self-registration under "Administration".',
+  'notice.userCreated': 'User "{name}" created.',
+  'notice.userDeleted': 'User deleted.',
+  'notice.roleChanged': 'Role updated.',
+  'notice.passwordReset': 'Password updated for "{name}".',
+  'notice.regEnabled': 'Self-registration opened.',
+  'notice.regDisabled': 'Self-registration closed.',
+
   'test.imapOk': 'IMAP login successful ({count} mailboxes).',
   'test.smtpOk': 'SMTP login successful.',
   'test.failed': 'connection failed – {reason}',
@@ -149,6 +189,11 @@ const en: Record<string, string> = {
   'err.userExists': 'User "{name}" already exists.',
   'err.accountExists': 'An account named "{name}" already exists.',
   'err.accountNotFound': 'Mail account not found.',
+  'err.userNotFound': 'User not found.',
+  'err.adminRequired': 'Administrator access required.',
+  'err.lastAdminDemote': 'The last administrator cannot be demoted.',
+  'err.lastAdminDelete': 'The last administrator cannot be deleted.',
+  'err.selfDelete': 'You cannot delete your own account.',
 };
 
 const fr: Record<string, string> = {
@@ -173,6 +218,37 @@ const fr: Record<string, string> = {
   'register.submit': 'Créer le compte',
   'register.already': 'Déjà inscrit ? <a href="{href}">Connectez-vous</a>.',
   'register.mismatch': 'Les mots de passe ne correspondent pas.',
+
+  'setup.title': 'Première installation',
+  'setup.heading': 'Créer le compte administrateur',
+  'setup.intro':
+    'Aucun utilisateur n’existe encore. Le premier compte créé devient administrateur : il pourra gérer\nles utilisateurs et l’ouverture de l’auto-inscription.',
+  'setup.submit': 'Créer l’administrateur',
+
+  'nav.admin': 'Administration',
+
+  'admin.title': 'Administration',
+  'admin.registration': 'Auto-inscription',
+  'admin.registrationHint': 'Si activée, chacun peut créer son propre compte depuis la page de connexion.',
+  'admin.registrationState': 'État actuel : <strong>{state}</strong>',
+  'admin.regState.on': 'ouverte',
+  'admin.regState.off': 'fermée',
+  'admin.regEnable': 'Ouvrir l’auto-inscription',
+  'admin.regDisable': 'Fermer l’auto-inscription',
+  'admin.users': 'Utilisateurs',
+  'admin.colUser': 'Utilisateur / rôle',
+  'admin.colAccounts': 'Comptes mail',
+  'admin.colCreated': 'Créé le',
+  'admin.you': ' (vous)',
+  'admin.role.admin': 'Administrateur',
+  'admin.role.user': 'Utilisateur',
+  'admin.makeAdmin': 'Nommer administrateur',
+  'admin.makeUser': 'Rétrograder en utilisateur',
+  'admin.addUser': 'Ajouter un utilisateur',
+  'admin.resetPassword': 'Réinitialiser le mot de passe d’un utilisateur',
+  'admin.resetSelect': 'Utilisateur',
+  'admin.resetSubmit': 'Définir le mot de passe',
+  'admin.resetHint': 'Les autres sessions de l’utilisateur seront déconnectées.',
 
   'consent.title': 'Autoriser',
   'consent.heading': 'Autoriser l’accès',
@@ -278,6 +354,15 @@ const fr: Record<string, string> = {
   'notice.accountDeleted': 'Compte supprimé.',
   'notice.revoked': 'Accès révoqué.',
 
+  'notice.adminCreated':
+    'Compte administrateur créé. Gérez les utilisateurs et l’auto-inscription dans « Administration ».',
+  'notice.userCreated': 'Utilisateur « {name} » créé.',
+  'notice.userDeleted': 'Utilisateur supprimé.',
+  'notice.roleChanged': 'Rôle mis à jour.',
+  'notice.passwordReset': 'Mot de passe mis à jour pour « {name} ».',
+  'notice.regEnabled': 'Auto-inscription ouverte.',
+  'notice.regDisabled': 'Auto-inscription fermée.',
+
   'test.imapOk': 'Connexion IMAP réussie ({count} boîtes mail).',
   'test.smtpOk': 'Connexion SMTP réussie.',
   'test.failed': 'échec de connexion – {reason}',
@@ -290,6 +375,11 @@ const fr: Record<string, string> = {
   'err.userExists': 'L’utilisateur « {name} » existe déjà.',
   'err.accountExists': 'Un compte nommé « {name} » existe déjà.',
   'err.accountNotFound': 'Compte mail introuvable.',
+  'err.userNotFound': 'Utilisateur introuvable.',
+  'err.adminRequired': 'Accès administrateur requis.',
+  'err.lastAdminDemote': 'Le dernier administrateur ne peut pas être rétrogradé.',
+  'err.lastAdminDelete': 'Le dernier administrateur ne peut pas être supprimé.',
+  'err.selfDelete': 'Vous ne pouvez pas supprimer votre propre compte.',
 };
 
 const DICTS: Record<Locale, Record<string, string>> = { en, fr };
@@ -357,6 +447,10 @@ export function translateError(message: string, t: Translator): string {
     [/^Invalid account name\.$/, () => t('formerr.invalidName')],
     [/^IMAP host, username and password are required\.$/, () => t('formerr.imapRequired')],
     [/^Passwords do not match\.$/, () => t('register.mismatch')],
+    [/^User not found\.$/, () => t('err.userNotFound')],
+    [/^The last administrator cannot be demoted\.$/, () => t('err.lastAdminDemote')],
+    [/^The last administrator cannot be deleted\.$/, () => t('err.lastAdminDelete')],
+    [/^You cannot delete your own account\.$/, () => t('err.selfDelete')],
   ];
   for (const [re, translate] of patterns) {
     const m = message.match(re);
