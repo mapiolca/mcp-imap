@@ -15,7 +15,8 @@ export interface HttpConfig {
   tls?: { cert: Buffer; key: Buffer };
   dbPath: string;
   secretKey: string;
-  allowRegistration: boolean;
+  /** Self-registration: `false` = always closed, otherwise the initial value of the switch in the admin area. */
+  allowRegistration?: boolean;
   /** Web UI language, or `auto` to follow `Accept-Language` per request (default). */
   lang: Locale | 'auto';
   trustProxy: boolean;
@@ -100,7 +101,9 @@ export function loadHttpConfig(
     tls,
     dbPath: env.MCP_IMAP_DB || './data/mcp-imap.db',
     secretKey,
-    allowRegistration: bool(env.MCP_IMAP_ALLOW_REGISTRATION, false, 'MCP_IMAP_ALLOW_REGISTRATION'),
+    allowRegistration: env.MCP_IMAP_ALLOW_REGISTRATION
+      ? bool(env.MCP_IMAP_ALLOW_REGISTRATION, false, 'MCP_IMAP_ALLOW_REGISTRATION')
+      : undefined,
     lang: uiLang(env.MCP_IMAP_LANG),
     trustProxy: bool(env.MCP_IMAP_TRUST_PROXY, false, 'MCP_IMAP_TRUST_PROXY'),
     accessTokenTtl: int(env.MCP_IMAP_ACCESS_TOKEN_TTL, 3600, 'MCP_IMAP_ACCESS_TOKEN_TTL'),

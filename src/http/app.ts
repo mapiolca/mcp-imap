@@ -11,6 +11,7 @@ import { createServer } from '../server.js';
 import type { HttpConfig } from './config.js';
 import { downloadLinker, downloadRouter } from './download.js';
 import { grantableScopes, ImapOAuthProvider, permissions, SCOPES } from './oauth.js';
+import { SetupCode } from './setup.js';
 import { Store } from './store.js';
 import { webRouter } from './web.js';
 
@@ -19,6 +20,7 @@ const POOL_IDLE_MS = 5 * 60 * 1000;
 export interface HttpApp {
   app: Express;
   store: Store;
+  setupCode: SetupCode;
   close(): Promise<void>;
 }
 
@@ -138,11 +140,13 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
   app.delete('/mcp', mcpCors, methodNotAllowed);
 
   if (config.downloadLinks) app.use(downloadRouter({ config, store, poolFor }));
-  app.use(webRouter({ store, config, onUserChanged: dropPool }));
+  const setupCode = new SetupCode(store, new URL('/setup', config.publicUrl).href);
+  app.use(webRouter({ store, config, setupCode, onUserChanged: dropPool }));
 
   return {
     app,
     store,
+    setupCode,
     async close() {
       clearInterval(sweeper);
       clearInterval(cleaner);
@@ -167,9 +171,7 @@ export async function startHttpServer(config: HttpConfig): Promise<{ server: Ser
     `[mcp-imap] listening on ${scheme}://${config.host}:${config.port} (public URL ${config.publicUrl.href}, ${config.mode} mode)\n` +
       `[mcp-imap] MCP endpoint: ${new URL('/mcp', config.publicUrl).href}\n`,
   );
-  if (httpApp.store.countUsers() === 0 && !config.allowRegistration) {
-    process.stderr.write('[mcp-imap] No users yet. Create one with: mcp-imap user add <username>\n');
-  }
+  httpApp.setupCode.required(); // logs the code if there is no user yet
   return {
     server,
     async close() {

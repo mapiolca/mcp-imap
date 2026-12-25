@@ -25,7 +25,7 @@ main { max-width:760px; margin:24px auto; padding:0 16px; }
 .narrow { max-width:420px; margin-left:auto; margin-right:auto; }
 h1 { font-size:1.4rem; margin:0 0 12px; } h2 { font-size:1.1rem; margin:0 0 12px; }
 label { display:block; margin:10px 0 4px; font-weight:500; }
-input[type=text], input[type=password], input[type=number], input[type=email] { width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--bg); color:var(--text); font:inherit; }
+input[type=text], input[type=password], input[type=number], input[type=email], select { width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--bg); color:var(--text); font:inherit; }
 .check { display:flex; gap:8px; align-items:flex-start; margin:8px 0; font-weight:normal; }
 .check input { margin-top:4px; }
 .grid { display:grid; grid-template-columns:1fr 120px; gap:0 12px; }
@@ -57,8 +57,9 @@ interface PageOptions {
 export function page(opts: PageOptions, body: string): string {
   const t = opts.t;
   const nav = opts.user
-    ? `<div><span class="muted">${esc(opts.user.username)}</span>
-       <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="${esc(opts.csrf)}">
+    ? `<div><span class="muted">${esc(opts.user.username)}</span>${
+        opts.user.role === 'admin' ? ` <a class="button secondary" href="/admin">${esc(t('nav.admin'))}</a>` : ''
+      } <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="${esc(opts.csrf)}">
        <button class="secondary" type="submit">${esc(t('nav.logout'))}</button></form></div>`
     : '';
   return `<!doctype html>
@@ -90,7 +91,7 @@ export function loginPage(
 <div class="actions"><button type="submit">${esc(t('login.submit'))}</button></div></form>
 ${
   opts.allowRegistration
-    ? `<p class="muted">${t('login.noAccount', { href: `/register?next=${encodeURIComponent(opts.next)}` })}</p>`
+    ? `<p class="muted">${t('login.noAccount', { href: `/signup?next=${encodeURIComponent(opts.next)}` })}</p>`
     : ''
 }
 </div>`,
@@ -102,13 +103,96 @@ export function registerPage(opts: PageOptions & { next: string; username?: stri
   return page(
     opts,
     `<div class="card narrow"><h1>${esc(t('register.heading'))}</h1>${signInContext(t, opts.host, opts.clientName)}
-<form method="post" action="/register">
+<form method="post" action="/signup">
 <input type="hidden" name="csrf" value="${esc(opts.csrf)}"><input type="hidden" name="next" value="${esc(opts.next)}">
 <label for="username">${esc(t('field.username'))}</label><input id="username" type="text" name="username" autocomplete="username" required value="${esc(opts.username)}">
 <label for="password">${esc(t('register.password'))}</label><input id="password" type="password" name="password" autocomplete="new-password" minlength="10" required>
 <label for="password2">${esc(t('register.repeat'))}</label><input id="password2" type="password" name="password2" autocomplete="new-password" minlength="10" required>
 <div class="actions"><button type="submit">${esc(t('register.submit'))}</button></div></form>
 <p class="muted">${t('register.already', { href: `/login?next=${encodeURIComponent(opts.next)}` })}</p></div>`,
+  );
+}
+
+/** First-run page: shown while the database has no user. */
+export function setupPage(opts: PageOptions & { next: string; username?: string; host: string }): string {
+  const t = opts.t;
+  return page(
+    opts,
+    `<div class="card narrow"><h1>${esc(t('setup.heading'))}</h1>
+<p>${t('signin.server', { host: esc(opts.host) })}</p>
+<p class="muted">${esc(t('setup.intro'))}</p>
+<form method="post" action="/setup">
+<input type="hidden" name="csrf" value="${esc(opts.csrf)}"><input type="hidden" name="next" value="${esc(opts.next)}">
+<label for="code">${esc(t('setup.code'))}</label><input id="code" type="text" name="code" autocomplete="off" autocapitalize="none" spellcheck="false" required autofocus>
+<span class="muted">${esc(t('setup.codeHint'))}</span>
+<label for="username">${esc(t('field.username'))}</label><input id="username" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${esc(opts.username)}">
+<label for="password">${esc(t('register.password'))}</label><input id="password" type="password" name="password" autocomplete="new-password" minlength="10" required>
+<label for="password2">${esc(t('register.repeat'))}</label><input id="password2" type="password" name="password2" autocomplete="new-password" minlength="10" required>
+<div class="actions"><button type="submit">${esc(t('setup.submit'))}</button></div></form></div>`,
+  );
+}
+
+export interface AdminUserRow extends User {
+  accounts: number;
+}
+
+export function adminPage(
+  opts: PageOptions & { users: AdminUserRow[]; allowRegistration: boolean; registrationLocked: boolean },
+): string {
+  const t = opts.t;
+  const csrf = `<input type="hidden" name="csrf" value="${esc(opts.csrf)}">`;
+  const currentUserId = opts.user?.id;
+  const date = (ts: number) => esc(new Date(ts * 1000).toISOString().slice(0, 10));
+
+  const rows = opts.users
+    .map((u) => {
+      const self = u.id === currentUserId;
+      const isAdmin = u.role === 'admin';
+      const roleForm = `<form method="post" action="/admin/users/${u.id}/role" class="inline">${csrf}<input type="hidden" name="role" value="${isAdmin ? 'user' : 'admin'}"><button class="secondary" type="submit">${esc(t(isAdmin ? 'admin.makeUser' : 'admin.makeAdmin'))}</button></form>`;
+      const deleteForm = self
+        ? ''
+        : `<form method="post" action="/admin/users/${u.id}/delete" class="inline">${csrf}<button class="danger" type="submit">${esc(t('btn.delete'))}</button></form>`;
+      return `<tr><td><strong>${esc(u.username)}</strong>${self ? ` ${esc(t('admin.you'))}` : ''}<br><span class="muted">${esc(t(`role.${u.role}`))}</span></td>
+<td>${u.accounts}</td><td><span class="muted">${date(u.created_at)}</span></td>
+<td class="row-actions">${roleForm} ${deleteForm}</td></tr>`;
+    })
+    .join('');
+
+  const others = opts.users.filter((u) => u.id !== currentUserId);
+  const open = opts.allowRegistration;
+  const registrationForm = opts.registrationLocked
+    ? `<p class="muted">${t('admin.regLocked')}</p>`
+    : `<p class="muted">${esc(t('admin.regHint'))}</p>
+<form method="post" action="/admin/registration">${csrf}
+<div class="actions"><button${open ? ' class="danger"' : ''} type="submit" name="enabled" value="${open ? '0' : '1'}">${esc(t(open ? 'admin.regClose' : 'admin.regOpen'))}</button></div></form>`;
+
+  return page(
+    opts,
+    `<div class="card"><h1>${esc(t('admin.title'))}</h1>
+<h2>${esc(t('admin.registration'))}</h2>
+<p>${t('admin.regState', { state: esc(t(open ? 'admin.open' : 'admin.closed')) })}</p>
+${registrationForm}</div>
+<div class="card"><h2>${esc(t('admin.users'))}</h2>
+<table><tr><th>${esc(t('admin.colUser'))}</th><th>${esc(t('account.mailAccounts'))}</th><th>${esc(t('admin.colCreated'))}</th><th></th></tr>${rows}</table>
+<p class="muted">${esc(t('admin.roleHint'))}</p></div>
+<div class="card"><h2>${esc(t('admin.addUser'))}</h2>
+<form method="post" action="/admin/users">${csrf}
+<label for="new-username">${esc(t('field.username'))}</label><input id="new-username" type="text" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+<label for="new-password">${esc(t('register.password'))}</label><input id="new-password" type="password" name="password" autocomplete="new-password" minlength="10" required>
+<div class="actions"><button type="submit">${esc(t('admin.addUser'))}</button></div></form></div>
+${
+  others.length
+    ? `<div class="card"><h2>${esc(t('admin.resetPassword'))}</h2>
+<form method="post" action="/admin/password">${csrf}
+<label for="reset-user">${esc(t('admin.user'))}</label><select id="reset-user" name="user_id" required>${others
+        .map((u) => `<option value="${u.id}">${esc(u.username)}</option>`)
+        .join('')}</select>
+<label for="reset-password">${esc(t('password.new'))}</label><input id="reset-password" type="password" name="password" autocomplete="new-password" minlength="10" required>
+<label class="check"><input type="checkbox" name="revoke" value="1"> ${esc(t('admin.revokeApps'))}</label>
+<p class="muted">${esc(t('admin.resetHint'))}</p>
+<div class="actions"><button type="submit">${esc(t('admin.setPassword'))}</button></div></form></div>`
+    : ''
+}`,
   );
 }
 

@@ -149,6 +149,59 @@ const en: Record<string, string> = {
   'err.userExists': 'User "{name}" already exists.',
   'err.accountExists': 'An account named "{name}" already exists.',
   'err.accountNotFound': 'Mail account not found.',
+
+  'nav.admin': 'Administration',
+
+  'setup.title': 'Initial setup',
+  'setup.heading': 'Create the administrator account',
+  'setup.intro':
+    'No user exists yet. The first account becomes the administrator, who manages users and self-registration.',
+  'setup.code': 'Setup code',
+  'setup.codeHint': 'The server wrote this code to its log.',
+  'setup.submit': 'Create administrator',
+  'setup.done': 'Administrator account created. Manage users and self-registration under “Administration”.',
+  'setup.wrongCode': 'The setup code is wrong. Please use the latest code from the server log.',
+
+  'role.admin': 'Administrator',
+  'role.user': 'User',
+
+  'admin.title': 'Administration',
+  'admin.required': 'Administrator access required.',
+  'admin.registration': 'Self-registration',
+  'admin.regState': 'Current state: <strong>{state}</strong>.',
+  'admin.open': 'open',
+  'admin.closed': 'closed',
+  'admin.regHint': 'When open, anyone who can reach this server can create an account from the login page.',
+  'admin.regLocked': 'Set by the server configuration (<code>MCP_IMAP_ALLOW_REGISTRATION=false</code>).',
+  'admin.regOpen': 'Open self-registration',
+  'admin.regClose': 'Close self-registration',
+  'admin.regOpened': 'Self-registration opened.',
+  'admin.regClosed': 'Self-registration closed.',
+  'admin.users': 'Users',
+  'admin.colUser': 'User / role',
+  'admin.colCreated': 'Created',
+  'admin.you': '(you)',
+  'admin.makeAdmin': 'Make administrator',
+  'admin.makeUser': 'Make regular user',
+  'admin.roleHint':
+    'Administrators can set a new password for every user and could then sign in as that user and use their mail accounts.',
+  'admin.addUser': 'Add user',
+  'admin.user': 'User',
+  'admin.resetPassword': 'Reset a password',
+  'admin.setPassword': 'Set password',
+  'admin.resetHint':
+    'The user is signed out of the web interface. Connected applications keep their access unless you disconnect them.',
+  'admin.revokeApps': 'Also disconnect all applications of this user',
+  'admin.userCreated': 'User "{name}" created.',
+  'admin.userDeleted': 'User deleted.',
+  'admin.roleUpdated': 'Role updated.',
+  'admin.passwordUpdated': 'Password updated for "{name}".',
+
+  'err.lastAdminDemote': 'The last administrator cannot be demoted.',
+  'err.lastAdminDelete': 'The last administrator cannot be deleted.',
+  'err.deleteSelf': 'You cannot delete your own account.',
+  'err.userNotFound': 'User not found.',
+  'err.regLocked': 'Self-registration is disabled by the server configuration.',
 };
 
 const fr: Record<string, string> = {
@@ -290,6 +343,60 @@ const fr: Record<string, string> = {
   'err.userExists': 'L’utilisateur « {name} » existe déjà.',
   'err.accountExists': 'Un compte nommé « {name} » existe déjà.',
   'err.accountNotFound': 'Compte mail introuvable.',
+
+  'nav.admin': 'Administration',
+
+  'setup.title': 'Configuration initiale',
+  'setup.heading': 'Créer le compte administrateur',
+  'setup.intro':
+    'Aucun utilisateur n’existe encore. Le premier compte devient l’administrateur, qui gère les utilisateurs et l’inscription libre.',
+  'setup.code': 'Code de configuration',
+  'setup.codeHint': 'Le serveur a écrit ce code dans son journal.',
+  'setup.submit': 'Créer l’administrateur',
+  'setup.done': 'Compte administrateur créé. Gérez les utilisateurs et l’inscription libre sous « Administration ».',
+  'setup.wrongCode': 'Le code de configuration est incorrect. Utilisez le dernier code du journal du serveur.',
+
+  'role.admin': 'Administrateur',
+  'role.user': 'Utilisateur',
+
+  'admin.title': 'Administration',
+  'admin.required': 'Accès réservé aux administrateurs.',
+  'admin.registration': 'Inscription libre',
+  'admin.regState': 'État actuel : <strong>{state}</strong>.',
+  'admin.open': 'ouverte',
+  'admin.closed': 'fermée',
+  'admin.regHint':
+    'Lorsqu’elle est ouverte, toute personne pouvant accéder à ce serveur peut créer un compte depuis la page de connexion.',
+  'admin.regLocked': 'Définie par la configuration du serveur (<code>MCP_IMAP_ALLOW_REGISTRATION=false</code>).',
+  'admin.regOpen': 'Ouvrir l’inscription libre',
+  'admin.regClose': 'Fermer l’inscription libre',
+  'admin.regOpened': 'Inscription libre ouverte.',
+  'admin.regClosed': 'Inscription libre fermée.',
+  'admin.users': 'Utilisateurs',
+  'admin.colUser': 'Utilisateur / rôle',
+  'admin.colCreated': 'Création',
+  'admin.you': '(vous)',
+  'admin.makeAdmin': 'Nommer administrateur',
+  'admin.makeUser': 'Retirer le rôle d’administrateur',
+  'admin.roleHint':
+    'Les administrateurs peuvent définir un nouveau mot de passe pour chaque utilisateur, puis se connecter à sa place et utiliser ses comptes mail.',
+  'admin.addUser': 'Ajouter un utilisateur',
+  'admin.user': 'Utilisateur',
+  'admin.resetPassword': 'Réinitialiser un mot de passe',
+  'admin.setPassword': 'Définir le mot de passe',
+  'admin.resetHint':
+    'L’utilisateur est déconnecté de l’interface web. Les applications connectées conservent leur accès, sauf si vous les déconnectez.',
+  'admin.revokeApps': 'Déconnecter aussi toutes les applications de cet utilisateur',
+  'admin.userCreated': 'Utilisateur « {name} » créé.',
+  'admin.userDeleted': 'Utilisateur supprimé.',
+  'admin.roleUpdated': 'Rôle mis à jour.',
+  'admin.passwordUpdated': 'Mot de passe de « {name} » mis à jour.',
+
+  'err.lastAdminDemote': 'Le dernier administrateur ne peut pas être rétrogradé.',
+  'err.lastAdminDelete': 'Le dernier administrateur ne peut pas être supprimé.',
+  'err.deleteSelf': 'Vous ne pouvez pas supprimer votre propre compte.',
+  'err.userNotFound': 'Utilisateur introuvable.',
+  'err.regLocked': 'L’inscription libre est désactivée par la configuration du serveur.',
 };
 
 export const DICTS: Record<Locale, Record<string, string>> = { en, fr };
@@ -352,6 +459,11 @@ export function translateError(message: string, t: Translator): string {
     [/^Password must be at least (\d+) characters long\.$/, (m) => t('err.password', { min: m[1] })],
     [/^User "(.*)" already exists\.$/, (m) => t('err.userExists', { name: m[1] })],
     [/^An account named "(.*)" already exists\.$/, (m) => t('err.accountExists', { name: m[1] })],
+    [/^The last administrator cannot be demoted\.$/, () => t('err.lastAdminDemote')],
+    [/^The last administrator cannot be deleted\.$/, () => t('err.lastAdminDelete')],
+    [/^You cannot delete your own account\.$/, () => t('err.deleteSelf')],
+    [/^User not found\.$/, () => t('err.userNotFound')],
+    [/^Self-registration is disabled by the server configuration\.$/, () => t('err.regLocked')],
     [/^Mail account not found\.$/, () => t('err.accountNotFound')],
     [/^Invalid account name\.$/, () => t('formerr.invalidName')],
     [/^IMAP host, username and password are required\.$/, () => t('formerr.imapRequired')],

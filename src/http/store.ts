@@ -5,9 +5,12 @@ import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/share
 import { type AccessLevel, type AccountConfig, accessLevelOf, type ImapSettings, type SmtpSettings } from '../config.js';
 import { hashPassword, hashToken, randomToken, SecretBox, verifyPassword } from './crypto.js';
 
+export type UserRole = 'admin' | 'user';
+
 export interface User {
   id: number;
   username: string;
+  role: UserRole;
   /** Web UI language chosen by the user: '' (automatic), 'en' or 'fr'. */
   lang: string;
   created_at: number;
@@ -62,8 +65,13 @@ CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY,
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
   lang TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS mail_accounts (
   id INTEGER PRIMARY KEY,
@@ -123,8 +131,11 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
     this.db.exec(SCHEMA);
-    // Databases created before the per-user UI language existed lack the lang column.
+    // Databases created by earlier versions lack these columns.
     const columns = (this.db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
+    if (!columns.includes('role')) {
+      this.db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user'))");
+    }
     if (!columns.includes('lang')) {
       this.db.exec("ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT ''");
     }
@@ -160,7 +171,17 @@ export class Store {
 
   // ---- users -------------------------------------------------------------------------------
 
-  async createUser(username: string, password: string): Promise<User> {
+  private userFromRow(row: Row): User {
+    return {
+      id: Number(row.id),
+      username: String(row.username),
+      role: row.role === 'admin' ? 'admin' : 'user',
+      lang: String(row.lang),
+      created_at: Number(row.created_at),
+    };
+  }
+
+  async createUser(username: string, password: string, role: UserRole = 'user'): Promise<User> {
     const name = username.trim();
     if (!/^[A-Za-z0-9._@+-]{2,100}$/.test(name)) {
       throw new Error('Username must be 2-100 characters: letters, digits and . _ @ + -');
@@ -170,24 +191,34 @@ export class Store {
     }
     if (this.findUser(name)) throw new Error(`User "${name}" already exists.`);
     const hash = await hashPassword(password);
-    const result = this.db
-      .prepare('INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)')
-      .run(name, hash, now());
-    return this.getUser(Number(result.lastInsertRowid))!;
+    try {
+      // The insert is atomic: concurrent first-user creations cannot both see an empty database.
+      return this.tx(() => {
+        // The first user ever created becomes the administrator, no matter who creates it.
+        const effectiveRole: UserRole = this.countUsers() === 0 ? 'admin' : role;
+        const result = this.db
+          .prepare('INSERT INTO users (username, password_hash, role, created_at) VALUES (?, ?, ?, ?)')
+          .run(name, hash, effectiveRole, now());
+        return this.getUser(Number(result.lastInsertRowid))!;
+      });
+    } catch (err) {
+      if (String((err as Error).message).includes('UNIQUE')) throw new Error(`User "${name}" already exists.`);
+      throw err;
+    }
   }
 
   findUser(username: string): User | undefined {
-    return this.db.prepare('SELECT id, username, lang, created_at FROM users WHERE username = ?').get(username.trim()) as
-      | User
-      | undefined;
+    const row = this.db.prepare('SELECT * FROM users WHERE username = ?').get(username.trim()) as Row | undefined;
+    return row ? this.userFromRow(row) : undefined;
   }
 
   getUser(id: number): User | undefined {
-    return this.db.prepare('SELECT id, username, lang, created_at FROM users WHERE id = ?').get(id) as User | undefined;
+    const row = this.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as Row | undefined;
+    return row ? this.userFromRow(row) : undefined;
   }
 
   listUsers(): User[] {
-    return this.db.prepare('SELECT id, username, lang, created_at FROM users ORDER BY username').all() as unknown as User[];
+    return (this.db.prepare('SELECT * FROM users ORDER BY username').all() as Row[]).map((row) => this.userFromRow(row));
   }
 
   /** Per-user web UI language: '' (automatic), 'en' or 'fr'. */
@@ -197,6 +228,19 @@ export class Store {
 
   countUsers(): number {
     return Number((this.db.prepare('SELECT COUNT(*) AS n FROM users').get() as Row).n);
+  }
+
+  countAdmins(): number {
+    return Number((this.db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").get() as Row).n);
+  }
+
+  setUserRole(userId: number, role: UserRole): void {
+    const user = this.getUser(userId);
+    if (!user) throw new Error('User not found.');
+    if (user.role === 'admin' && role !== 'admin' && this.countAdmins() === 1) {
+      throw new Error('The last administrator cannot be demoted.');
+    }
+    this.db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, userId);
   }
 
   async authenticate(username: string, password: string): Promise<User | undefined> {
@@ -217,7 +261,24 @@ export class Store {
   }
 
   deleteUser(userId: number): void {
+    const user = this.getUser(userId);
+    if (user?.role === 'admin' && this.countAdmins() === 1) {
+      throw new Error('The last administrator cannot be deleted.');
+    }
     this.db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+  }
+
+  // ---- settings ------------------------------------------------------------------------------
+
+  getSetting(key: string): string | undefined {
+    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+    return row?.value;
+  }
+
+  setSetting(key: string, value: string): void {
+    this.db
+      .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .run(key, value);
   }
 
   // ---- mail accounts -----------------------------------------------------------------------
@@ -412,6 +473,14 @@ export class Store {
 
   deleteGrant(userId: number, grantId: number): void {
     this.db.prepare('DELETE FROM grants WHERE id = ? AND user_id = ?').run(grantId, userId);
+  }
+
+  /** Disconnects all applications of a user, including connections that are just being authorized. */
+  deleteGrantsOfUser(userId: number): void {
+    this.tx(() => {
+      this.db.prepare('DELETE FROM grants WHERE user_id = ?').run(userId);
+      this.db.prepare("DELETE FROM auth_codes WHERE json_extract(data, '$.userId') = ?").run(userId);
+    });
   }
 
   // ---- web sessions ------------------------------------------------------------------------
