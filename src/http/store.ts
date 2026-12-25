@@ -11,6 +11,8 @@ export interface User {
   id: number;
   username: string;
   role: UserRole;
+  /** Web UI language chosen by the user: '' (automatic), 'en' or 'fr'. */
+  lang: string;
   created_at: number;
 }
 
@@ -64,6 +66,7 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+  lang TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS settings (
@@ -128,10 +131,13 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
     this.db.exec(SCHEMA);
-    // Databases created before the admin role existed lack the role column.
+    // Databases created by earlier versions lack these columns.
     const columns = (this.db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
     if (!columns.includes('role')) {
-      this.db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
+      this.db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user'))");
+    }
+    if (!columns.includes('lang')) {
+      this.db.exec("ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT ''");
     }
     if (secretKey) this.box = new SecretBox(secretKey);
   }
@@ -165,12 +171,12 @@ export class Store {
 
   // ---- users -------------------------------------------------------------------------------
 
-  /** Maps a row of the users table to a User, tolerating a missing role column value. */
   private userFromRow(row: Row): User {
     return {
       id: Number(row.id),
       username: String(row.username),
       role: row.role === 'admin' ? 'admin' : 'user',
+      lang: String(row.lang),
       created_at: Number(row.created_at),
     };
   }
@@ -213,6 +219,11 @@ export class Store {
 
   listUsers(): User[] {
     return (this.db.prepare('SELECT * FROM users ORDER BY username').all() as Row[]).map((row) => this.userFromRow(row));
+  }
+
+  /** Per-user web UI language: '' (automatic), 'en' or 'fr'. */
+  setUserLang(userId: number, lang: string): void {
+    if (this.getUser(userId)) this.db.prepare('UPDATE users SET lang = ? WHERE id = ?').run(lang, userId);
   }
 
   countUsers(): number {
@@ -462,6 +473,14 @@ export class Store {
 
   deleteGrant(userId: number, grantId: number): void {
     this.db.prepare('DELETE FROM grants WHERE id = ? AND user_id = ?').run(grantId, userId);
+  }
+
+  /** Disconnects all applications of a user, including connections that are just being authorized. */
+  deleteGrantsOfUser(userId: number): void {
+    this.tx(() => {
+      this.db.prepare('DELETE FROM grants WHERE user_id = ?').run(userId);
+      this.db.prepare("DELETE FROM auth_codes WHERE json_extract(data, '$.userId') = ?").run(userId);
+    });
   }
 
   // ---- web sessions ------------------------------------------------------------------------

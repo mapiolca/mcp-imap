@@ -1,6 +1,7 @@
 import type { AccessLevel } from '../config.js';
+import { LOCALES, type Translator } from './i18n.js';
 import type { Grant, MailAccount, User } from './store.js';
-import { SCOPE_DESCRIPTIONS, SCOPES } from './oauth.js';
+import { SCOPES } from './oauth.js';
 
 export function esc(value: unknown): string {
   return String(value ?? '')
@@ -45,6 +46,8 @@ fieldset { border:1px solid var(--border); border-radius:8px; margin:16px 0 0; p
 
 interface PageOptions {
   title: string;
+  /** Translator for the UI language; also sets the `lang` attribute of the page. */
+  t: Translator;
   user?: User;
   csrf: string;
   error?: string;
@@ -52,14 +55,15 @@ interface PageOptions {
 }
 
 export function page(opts: PageOptions, body: string): string {
+  const t = opts.t;
   const nav = opts.user
     ? `<div><span class="muted">${esc(opts.user.username)}</span>${
-        opts.user.role === 'admin' ? ` <a class="button secondary" href="/admin">Administration</a>` : ''
+        opts.user.role === 'admin' ? ` <a class="button secondary" href="/admin">${esc(t('nav.admin'))}</a>` : ''
       } <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="${esc(opts.csrf)}">
-       <button class="secondary" type="submit">Log out</button></form></div>`
+       <button class="secondary" type="submit">${esc(t('nav.logout'))}</button></form></div>`
     : '';
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="${esc(t.locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(opts.title)} · mcp-imap</title><link rel="stylesheet" href="/static/style.css"></head>
 <body><header><a class="brand" href="/account">mcp-imap</a>${nav}</header>
 <main>${opts.error ? `<div class="error">${esc(opts.error)}</div>` : ''}${
@@ -67,115 +71,128 @@ export function page(opts: PageOptions, body: string): string {
   }${body}</main></body></html>`;
 }
 
-function signInContext(host: string, clientName?: string): string {
-  return `<p>Server <code>${esc(host)}</code></p>${
-    clientName ? `<p>Sign in to connect <strong>${esc(clientName)}</strong> to your mailboxes.</p>` : ''
-  }<p class="muted">Use your mcp-imap account (created by the server administrator), not the password of your email account.</p>`;
+function signInContext(t: Translator, host: string, clientName?: string): string {
+  return `<p>${t('signin.server', { host: esc(host) })}</p>${
+    clientName ? `<p>${t('signin.connect', { client: esc(clientName) })}</p>` : ''
+  }<p class="muted">${esc(t('signin.hint'))}</p>`;
 }
 
 export function loginPage(
   opts: PageOptions & { next: string; username?: string; allowRegistration: boolean; host: string; clientName?: string },
 ): string {
+  const t = opts.t;
   return page(
     opts,
-    `<div class="card narrow"><h1>Sign in to mcp-imap</h1>${signInContext(opts.host, opts.clientName)}
+    `<div class="card narrow"><h1>${esc(t('login.heading'))}</h1>${signInContext(t, opts.host, opts.clientName)}
 <form method="post" action="/login">
 <input type="hidden" name="csrf" value="${esc(opts.csrf)}"><input type="hidden" name="next" value="${esc(opts.next)}">
-<label for="username">Username</label><input id="username" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus value="${esc(opts.username)}">
-<label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" required>
-<div class="actions"><button type="submit">Sign in</button></div></form>
+<label for="username">${esc(t('field.username'))}</label><input id="username" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus value="${esc(opts.username)}">
+<label for="password">${esc(t('field.password'))}</label><input id="password" type="password" name="password" autocomplete="current-password" required>
+<div class="actions"><button type="submit">${esc(t('login.submit'))}</button></div></form>
 ${
   opts.allowRegistration
-    ? `<p class="muted">No account yet? <a href="/signup?next=${encodeURIComponent(opts.next)}">Create one</a>.</p>`
+    ? `<p class="muted">${t('login.noAccount', { href: `/signup?next=${encodeURIComponent(opts.next)}` })}</p>`
     : ''
-}</div>`,
+}
+</div>`,
   );
 }
 
 export function registerPage(opts: PageOptions & { next: string; username?: string; host: string; clientName?: string }): string {
+  const t = opts.t;
   return page(
     opts,
-    `<div class="card narrow"><h1>Create an mcp-imap account</h1>${signInContext(opts.host, opts.clientName)}
+    `<div class="card narrow"><h1>${esc(t('register.heading'))}</h1>${signInContext(t, opts.host, opts.clientName)}
 <form method="post" action="/signup">
 <input type="hidden" name="csrf" value="${esc(opts.csrf)}"><input type="hidden" name="next" value="${esc(opts.next)}">
-<label for="username">Username</label><input id="username" type="text" name="username" autocomplete="username" required value="${esc(opts.username)}">
-<label for="password">Password (min. 10 characters)</label><input id="password" type="password" name="password" autocomplete="new-password" minlength="10" required>
-<label for="password2">Repeat password</label><input id="password2" type="password" name="password2" autocomplete="new-password" minlength="10" required>
-<div class="actions"><button type="submit">Create account</button></div></form>
-<p class="muted">Already registered? <a href="/login?next=${encodeURIComponent(opts.next)}">Sign in</a>.</p></div>`,
+<label for="username">${esc(t('field.username'))}</label><input id="username" type="text" name="username" autocomplete="username" required value="${esc(opts.username)}">
+<label for="password">${esc(t('register.password'))}</label><input id="password" type="password" name="password" autocomplete="new-password" minlength="10" required>
+<label for="password2">${esc(t('register.repeat'))}</label><input id="password2" type="password" name="password2" autocomplete="new-password" minlength="10" required>
+<div class="actions"><button type="submit">${esc(t('register.submit'))}</button></div></form>
+<p class="muted">${t('register.already', { href: `/login?next=${encodeURIComponent(opts.next)}` })}</p></div>`,
   );
 }
 
 /** First-run page: shown while the database has no user. */
-export function setupPage(opts: PageOptions & { next: string; username?: string; host: string; clientName?: string }): string {
+export function setupPage(opts: PageOptions & { next: string; username?: string; host: string }): string {
+  const t = opts.t;
   return page(
     opts,
-    `<div class="card narrow"><h1>Create the administrator account</h1>${signInContext(opts.host, opts.clientName)}
-<p class="muted">No user exists yet. The first account created becomes the administrator: it can manage users and whether self-registration is open.</p>
+    `<div class="card narrow"><h1>${esc(t('setup.heading'))}</h1>
+<p>${t('signin.server', { host: esc(opts.host) })}</p>
+<p class="muted">${esc(t('setup.intro'))}</p>
 <form method="post" action="/setup">
 <input type="hidden" name="csrf" value="${esc(opts.csrf)}"><input type="hidden" name="next" value="${esc(opts.next)}">
-<label for="username">Username</label><input id="username" type="text" name="username" autocomplete="username" required autofocus value="${esc(opts.username)}">
-<label for="password">Password (min. 10 characters)</label><input id="password" type="password" name="password" autocomplete="new-password" minlength="10" required>
-<label for="password2">Repeat password</label><input id="password2" type="password" name="password2" autocomplete="new-password" minlength="10" required>
-<div class="actions"><button type="submit">Create administrator</button></div></form></div>`,
+<label for="code">${esc(t('setup.code'))}</label><input id="code" type="text" name="code" autocomplete="off" autocapitalize="none" spellcheck="false" required autofocus>
+<span class="muted">${esc(t('setup.codeHint'))}</span>
+<label for="username">${esc(t('field.username'))}</label><input id="username" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${esc(opts.username)}">
+<label for="password">${esc(t('register.password'))}</label><input id="password" type="password" name="password" autocomplete="new-password" minlength="10" required>
+<label for="password2">${esc(t('register.repeat'))}</label><input id="password2" type="password" name="password2" autocomplete="new-password" minlength="10" required>
+<div class="actions"><button type="submit">${esc(t('setup.submit'))}</button></div></form></div>`,
   );
 }
 
-export interface AdminUserRow {
-  id: number;
-  username: string;
-  role: 'admin' | 'user';
-  created_at: number;
+export interface AdminUserRow extends User {
   accounts: number;
 }
 
-export function adminPage(opts: PageOptions & { users: AdminUserRow[]; allowRegistration: boolean }): string {
-  const csrf = esc(opts.csrf);
+export function adminPage(
+  opts: PageOptions & { users: AdminUserRow[]; allowRegistration: boolean; registrationLocked: boolean },
+): string {
+  const t = opts.t;
+  const csrf = `<input type="hidden" name="csrf" value="${esc(opts.csrf)}">`;
   const currentUserId = opts.user?.id;
   const date = (ts: number) => esc(new Date(ts * 1000).toISOString().slice(0, 10));
 
   const rows = opts.users
     .map((u) => {
       const self = u.id === currentUserId;
-      const roleForm =
-        u.role === 'admin'
-          ? `<form method="post" action="/admin/users/${u.id}/role" class="inline"><input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="role" value="user"><button class="secondary" type="submit">Make regular user</button></form>`
-          : `<form method="post" action="/admin/users/${u.id}/role" class="inline"><input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="role" value="admin"><button class="secondary" type="submit">Make administrator</button></form>`;
+      const isAdmin = u.role === 'admin';
+      const roleForm = `<form method="post" action="/admin/users/${u.id}/role" class="inline">${csrf}<input type="hidden" name="role" value="${isAdmin ? 'user' : 'admin'}"><button class="secondary" type="submit">${esc(t(isAdmin ? 'admin.makeUser' : 'admin.makeAdmin'))}</button></form>`;
       const deleteForm = self
         ? ''
-        : `<form method="post" action="/admin/users/${u.id}/delete" class="inline"><input type="hidden" name="csrf" value="${csrf}"><button class="danger" type="submit">Delete</button></form>`;
-      return `<tr><td><strong>${esc(u.username)}</strong>${self ? ' (you)' : ''}<br><span class="muted">${u.role === 'admin' ? 'Administrator' : 'User'}</span></td>
+        : `<form method="post" action="/admin/users/${u.id}/delete" class="inline">${csrf}<button class="danger" type="submit">${esc(t('btn.delete'))}</button></form>`;
+      return `<tr><td><strong>${esc(u.username)}</strong>${self ? ` ${esc(t('admin.you'))}` : ''}<br><span class="muted">${esc(t(`role.${u.role}`))}</span></td>
 <td>${u.accounts}</td><td><span class="muted">${date(u.created_at)}</span></td>
 <td class="row-actions">${roleForm} ${deleteForm}</td></tr>`;
     })
     .join('');
 
-  const resetOptions = opts.users
-    .filter((u) => u.id !== currentUserId)
-    .map((u) => `<option value="${u.id}">${esc(u.username)}</option>`)
-    .join('');
+  const others = opts.users.filter((u) => u.id !== currentUserId);
+  const open = opts.allowRegistration;
+  const registrationForm = opts.registrationLocked
+    ? `<p class="muted">${t('admin.regLocked')}</p>`
+    : `<p class="muted">${esc(t('admin.regHint'))}</p>
+<form method="post" action="/admin/registration">${csrf}
+<div class="actions"><button${open ? ' class="danger"' : ''} type="submit" name="enabled" value="${open ? '0' : '1'}">${esc(t(open ? 'admin.regClose' : 'admin.regOpen'))}</button></div></form>`;
 
   return page(
     opts,
-    `<div class="card"><h1>Administration</h1>
-<h2>Self-registration</h2>
-<p>Current state: <strong>${opts.allowRegistration ? 'open' : 'closed'}</strong>.</p>
-<p class="muted">When open, anyone can create their own account from the login page.</p>
-<form method="post" action="/admin/registration"><input type="hidden" name="csrf" value="${csrf}">
-<div class="actions"><button class="${opts.allowRegistration ? 'danger' : ''}" type="submit" name="enabled" value="${opts.allowRegistration ? '0' : '1'}">${opts.allowRegistration ? 'Close self-registration' : 'Open self-registration'}</button></div></form></div>
-<div class="card"><h2>Users</h2>
-<table><tr><th>User / role</th><th>Mail accounts</th><th>Created</th><th></th></tr>${rows}</table>
-<h2>Add a user</h2>
-<form method="post" action="/admin/users"><input type="hidden" name="csrf" value="${csrf}">
-<label>Username</label><input type="text" name="username" autocomplete="off" required>
-<label>Password (min. 10 characters)</label><input type="password" name="password" autocomplete="new-password" minlength="10" required>
-<div class="actions"><button type="submit">Add user</button></div></form></div>
-<div class="card"><h2>Reset a user’s password</h2>
-<form method="post" action="/admin/password"><input type="hidden" name="csrf" value="${csrf}">
-<label>User</label><select name="user_id" required>${resetOptions}</select>
-<label>Password (min. 10 characters)</label><input type="password" name="password" autocomplete="new-password" minlength="10" required>
-<p class="muted">The user’s other sessions are signed out.</p>
-<div class="actions"><button type="submit">Set password</button></div></form></div>`,
+    `<div class="card"><h1>${esc(t('admin.title'))}</h1>
+<h2>${esc(t('admin.registration'))}</h2>
+<p>${t('admin.regState', { state: esc(t(open ? 'admin.open' : 'admin.closed')) })}</p>
+${registrationForm}</div>
+<div class="card"><h2>${esc(t('admin.users'))}</h2>
+<table><tr><th>${esc(t('admin.colUser'))}</th><th>${esc(t('account.mailAccounts'))}</th><th>${esc(t('admin.colCreated'))}</th><th></th></tr>${rows}</table>
+<p class="muted">${esc(t('admin.roleHint'))}</p></div>
+<div class="card"><h2>${esc(t('admin.addUser'))}</h2>
+<form method="post" action="/admin/users">${csrf}
+<label for="new-username">${esc(t('field.username'))}</label><input id="new-username" type="text" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+<label for="new-password">${esc(t('register.password'))}</label><input id="new-password" type="password" name="password" autocomplete="new-password" minlength="10" required>
+<div class="actions"><button type="submit">${esc(t('admin.addUser'))}</button></div></form></div>
+${
+  others.length
+    ? `<div class="card"><h2>${esc(t('admin.resetPassword'))}</h2>
+<form method="post" action="/admin/password">${csrf}
+<label for="reset-user">${esc(t('admin.user'))}</label><select id="reset-user" name="user_id" required>${others
+        .map((u) => `<option value="${u.id}">${esc(u.username)}</option>`)
+        .join('')}</select>
+<label for="reset-password">${esc(t('password.new'))}</label><input id="reset-password" type="password" name="password" autocomplete="new-password" minlength="10" required>
+<label class="check"><input type="checkbox" name="revoke" value="1"> ${esc(t('admin.revokeApps'))}</label>
+<p class="muted">${esc(t('admin.resetHint'))}</p>
+<div class="actions"><button type="submit">${esc(t('admin.setPassword'))}</button></div></form></div>`
+    : ''
+}`,
   );
 }
 
@@ -189,144 +206,163 @@ export function consentPage(
     accountCount: number;
   },
 ): string {
+  const t = opts.t;
   const checks = opts.available
     .map((scope) => {
       const required = scope === SCOPES.read;
       const checked = required || opts.requested.includes(scope);
       return `<label class="check"><input type="checkbox" name="scope" value="${esc(scope)}"${checked ? ' checked' : ''}${
         required ? ' disabled' : ''
-      }><span><strong>${esc(SCOPE_DESCRIPTIONS[scope] ?? scope)}</strong><br><span class="muted">${esc(scope)}</span></span></label>`;
+      }><span><strong>${esc(t(`scope.${scope}`))}</strong><br><span class="muted">${esc(scope)}</span></span></label>`;
     })
     .join('');
   return page(
     opts,
-    `<div class="card narrow"><h1>Authorize access</h1>
-<p><strong>${esc(opts.clientName)}</strong> wants to access your mailboxes.</p>
-<p class="muted">After approval you will be redirected to <code>${esc(opts.redirectHost)}</code>.</p>
+    `<div class="card narrow"><h1>${esc(t('consent.heading'))}</h1>
+<p>${t('consent.intro', { client: esc(opts.clientName) })}</p>
+<p class="muted">${t('consent.redirect', { host: esc(opts.redirectHost) })}</p>
 ${
   opts.accountCount === 0
-    ? `<div class="error">You have not added a mail account yet. <a href="/account">Add one</a> first, or approve now and add it later.</div>`
+    ? `<div class="error">${t('consent.noAccount')}</div>`
     : ''
 }
 <form method="post" action="/oauth/consent">
 <input type="hidden" name="csrf" value="${esc(opts.csrf)}"><input type="hidden" name="request" value="${esc(opts.requestId)}">
 <input type="hidden" name="scope" value="${SCOPES.read}">
-<fieldset><legend>Permissions</legend>${checks}</fieldset>
-<p class="muted">The permission level of each mail account still applies on top of this (see your account page).</p>
-<div class="actions"><button type="submit" name="action" value="approve">Allow</button>
-<button class="secondary" type="submit" name="action" value="deny">Deny</button></div></form></div>`,
+<fieldset><legend>${esc(t('consent.permissions'))}</legend>${checks}</fieldset>
+<p class="muted">${esc(t('consent.note'))}</p>
+<div class="actions"><button type="submit" name="action" value="approve">${esc(t('consent.allow'))}</button>
+<button class="secondary" type="submit" name="action" value="deny">${esc(t('consent.deny'))}</button></div></form></div>`,
   );
 }
 
-export const ACCESS_LABELS: Record<AccessLevel, { title: string; text: string }> = {
-  read: { title: 'Read only', text: 'Messages can be listed, searched and read. Nothing is changed.' },
-  organize: {
-    title: 'Organize',
-    text: 'Additionally flag, copy and move messages (verified), create/rename folders, save drafts. No deleting, no sending.',
-  },
-  'organize-send': { title: 'Organize + send', text: 'Like Organize, plus sending emails. No deleting.' },
-  full: { title: 'Full access', text: 'Everything, including deleting messages and folders.' },
+export const ACCESS_LABELS: Record<AccessLevel, { titleKey: string; textKey: string }> = {
+  read: { titleKey: 'access.read.title', textKey: 'access.read.text' },
+  organize: { titleKey: 'access.organize.title', textKey: 'access.organize.text' },
+  'organize-send': { titleKey: 'access.organize-send.title', textKey: 'access.organize-send.text' },
+  full: { titleKey: 'access.full.title', textKey: 'access.full.text' },
 };
+
+export function accessLabel(t: Translator, level: AccessLevel): { title: string; text: string } {
+  return { title: t(ACCESS_LABELS[level].titleKey), text: t(ACCESS_LABELS[level].textKey) };
+}
 
 const ACCESS_ORDER: AccessLevel[] = ['read', 'organize', 'organize-send', 'full'];
 
-function accessFieldset(current: AccessLevel): string {
-  return `<fieldset><legend>Permissions for this mailbox</legend>
-<p class="muted">The most any connected app may do with this mailbox. Apps get the smaller of this level and the
-permissions you grant when connecting them. Every change is recorded in the “MCP Log” folder.</p>
+function accessFieldset(t: Translator, current: AccessLevel): string {
+  return `<fieldset><legend>${esc(t('form.mailboxPerms'))}</legend>
+<p class="muted">${esc(t('form.mailboxPermsHint'))}</p>
 ${ACCESS_ORDER.map(
   (level) => `<label class="check"><input type="radio" name="access" value="${level}"${level === current ? ' checked' : ''}>
-<span><strong>${esc(ACCESS_LABELS[level].title)}</strong><br><span class="muted">${esc(ACCESS_LABELS[level].text)}</span></span></label>`,
+<span><strong>${esc(accessLabel(t, level).title)}</strong><br><span class="muted">${esc(accessLabel(t, level).text)}</span></span></label>`,
 ).join('\n')}
 </fieldset>`;
 }
 
-function accountForm(csrf: string, account?: MailAccount): string {
+function accountForm(t: Translator, csrf: string, account?: MailAccount): string {
   const s = account?.settings;
   const action = account ? `/account/mail/${account.id}` : '/account/mail';
   const v = (value: unknown) => esc(value ?? '');
   const checked = (value: boolean | undefined, fallback: boolean) => ((value ?? fallback) ? ' checked' : '');
   return `<form method="post" action="${action}">
 <input type="hidden" name="csrf" value="${esc(csrf)}">
-<label>Account name</label><input type="text" name="name" required pattern="[A-Za-z0-9._-]{1,50}" value="${v(account?.name ?? (account ? '' : 'default'))}">
-<span class="muted">Letters, digits, dot, dash, underscore. Used as <code>account</code> argument in tools.</span>
+<label>${esc(t('form.accountName'))}</label><input type="text" name="name" required pattern="[A-Za-z0-9._-]{1,50}" value="${v(account?.name ?? (account ? '' : 'default'))}">
+<span class="muted">${t('form.accountNameHint')}</span>
 <fieldset><legend>IMAP</legend>
-<div class="grid"><div><label>Host</label><input type="text" name="imap_host" required value="${v(s?.imap.host)}"></div>
-<div><label>Port</label><input type="number" name="imap_port" min="1" max="65535" value="${v(s?.imap.port ?? 993)}"></div></div>
-<label class="check"><input type="checkbox" name="imap_secure" value="1"${checked(s?.imap.secure, true)}> Use TLS (port 993). Without it, STARTTLS is used when offered.</label>
-<label>Username</label><input type="text" name="imap_user" required autocomplete="off" value="${v(s?.imap.user)}">
-<label>Password${account ? ' <span class="muted">(leave empty to keep)</span>' : ''}</label><input type="password" name="imap_password" autocomplete="new-password"${account ? '' : ' required'}>
-<label class="check"><input type="checkbox" name="imap_tls_insecure" value="1"${checked(s ? !s.imap.tlsRejectUnauthorized : false, false)}> Accept self-signed certificates</label>
+<div class="grid"><div><label>${esc(t('form.host'))}</label><input type="text" name="imap_host" required value="${v(s?.imap.host)}"></div>
+<div><label>${esc(t('form.port'))}</label><input type="number" name="imap_port" min="1" max="65535" value="${v(s?.imap.port ?? 993)}"></div></div>
+<label class="check"><input type="checkbox" name="imap_secure" value="1"${checked(s?.imap.secure, true)}> ${esc(t('form.imapTls'))}</label>
+<label>${esc(t('field.username'))}</label><input type="text" name="imap_user" required autocomplete="off" value="${v(s?.imap.user)}">
+<label>${esc(t('field.password'))}${account ? t('form.passwordKeep') : ''}</label><input type="password" name="imap_password" autocomplete="new-password"${account ? '' : ' required'}>
+<label class="check"><input type="checkbox" name="imap_tls_insecure" value="1"${checked(s ? !s.imap.tlsRejectUnauthorized : false, false)}> ${esc(t('form.selfSigned'))}</label>
 </fieldset>
-<fieldset><legend>SMTP (optional, for sending)</legend>
-<div class="grid"><div><label>Host</label><input type="text" name="smtp_host" value="${v(s?.smtp?.host)}"></div>
-<div><label>Port</label><input type="number" name="smtp_port" min="1" max="65535" value="${v(s?.smtp?.port ?? 465)}"></div></div>
-<label class="check"><input type="checkbox" name="smtp_secure" value="1"${checked(s?.smtp?.secure, true)}> Use TLS (port 465). Without it, STARTTLS is used (port 587).</label>
-<label>Username <span class="muted">(empty = IMAP username)</span></label><input type="text" name="smtp_user" autocomplete="off" value="${v(
+<fieldset><legend>${esc(t('form.smtpLegend'))}</legend>
+<div class="grid"><div><label>${esc(t('form.host'))}</label><input type="text" name="smtp_host" value="${v(s?.smtp?.host)}"></div>
+<div><label>${esc(t('form.port'))}</label><input type="number" name="smtp_port" min="1" max="65535" value="${v(s?.smtp?.port ?? 465)}"></div></div>
+<label class="check"><input type="checkbox" name="smtp_secure" value="1"${checked(s?.smtp?.secure, true)}> ${esc(t('form.smtpTls'))}</label>
+<label>${esc(t('field.username'))}${t('form.smtpUserHint')}</label><input type="text" name="smtp_user" autocomplete="off" value="${v(
     s?.smtp && s.smtp.user !== s.imap.user ? s.smtp.user : '',
   )}">
-<label>Password <span class="muted">(empty = ${account ? 'keep / ' : ''}IMAP password)</span></label><input type="password" name="smtp_password" autocomplete="new-password">
-<label>From address</label><input type="text" name="smtp_from" placeholder="Jane Doe &lt;jane@example.com&gt;" value="${v(s?.smtp?.from)}">
-<label class="check"><input type="checkbox" name="smtp_save_to_sent" value="1"${checked(s?.smtp?.saveToSent, true)}> Save sent messages to the Sent folder (disable for Gmail)</label>
+<label>${esc(t('field.password'))}${account ? t('form.smtpPasswordHintEdit') : t('form.smtpPasswordHintNew')}</label><input type="password" name="smtp_password" autocomplete="new-password">
+<label>${esc(t('form.from'))}</label><input type="text" name="smtp_from" placeholder="Jane Doe &lt;jane@example.com&gt;" value="${v(s?.smtp?.from)}">
+<label class="check"><input type="checkbox" name="smtp_save_to_sent" value="1"${checked(s?.smtp?.saveToSent, true)}> ${esc(t('form.saveToSent'))}</label>
 </fieldset>
-${accessFieldset(s?.access ?? 'organize')}
-<div class="actions"><button type="submit">${account ? 'Save' : 'Add account'}</button>${
-    account ? '<a class="button secondary" href="/account">Cancel</a>' : ''
+${accessFieldset(t, s?.access ?? 'organize')}
+<div class="actions"><button type="submit">${esc(account ? t('btn.save') : t('form.addBtn'))}</button>${
+    account ? `<a class="button secondary" href="/account">${esc(t('btn.cancel'))}</a>` : ''
   }</div></form>`;
 }
 
 export function accountPage(
   opts: PageOptions & { accounts: MailAccount[]; grants: (Grant & { client_name?: string })[]; mcpUrl: string; mode: string },
 ): string {
+  const t = opts.t;
   const csrf = esc(opts.csrf);
   const accounts = opts.accounts.length
-    ? `<table><tr><th>Name / permissions</th><th>Login</th><th></th></tr>${opts.accounts
+    ? `<table><tr><th>${esc(t('account.colName'))}</th><th>${esc(t('account.colLogin'))}</th><th></th></tr>${opts.accounts
         .map(
-          (a) => `<tr><td><strong>${esc(a.name)}</strong><br><span class="muted">${esc(ACCESS_LABELS[a.settings.access].title)}</span></td>
+          (a) => `<tr><td><strong>${esc(a.name)}</strong><br><span class="muted">${esc(accessLabel(t, a.settings.access).title)}</span></td>
 <td>${esc(a.settings.imap.user)}<br><span class="muted">${esc(a.settings.imap.host)}${a.settings.smtp ? ' · SMTP ' + esc(a.settings.smtp.host) : ''}</span></td>
 <td class="row-actions">
-<form method="post" action="/account/mail/${a.id}/test" class="inline"><input type="hidden" name="csrf" value="${csrf}"><button class="secondary" type="submit">Test</button></form>
-<a class="button secondary" href="/account/mail/${a.id}">Edit</a>
-<form method="post" action="/account/mail/${a.id}/delete" class="inline"><input type="hidden" name="csrf" value="${csrf}"><button class="danger" type="submit">Delete</button></form>
+<form method="post" action="/account/mail/${a.id}/test" class="inline"><input type="hidden" name="csrf" value="${csrf}"><button class="secondary" type="submit">${esc(t('btn.test'))}</button></form>
+<a class="button secondary" href="/account/mail/${a.id}">${esc(t('btn.edit'))}</a>
+<form method="post" action="/account/mail/${a.id}/delete" class="inline"><input type="hidden" name="csrf" value="${csrf}"><button class="danger" type="submit">${esc(t('btn.delete'))}</button></form>
 </td></tr>`,
         )
         .join('')}</table>`
-    : '<p class="muted">No mail accounts yet.</p>';
+    : `<p class="muted">${esc(t('account.noAccounts'))}</p>`;
 
   const grants = opts.grants.length
-    ? `<table><tr><th>Application</th><th>Permissions</th><th></th></tr>${opts.grants
+    ? `<table><tr><th>${esc(t('account.colApp'))}</th><th>${esc(t('account.colPerms'))}</th><th></th></tr>${opts.grants
         .map(
-          (g) => `<tr><td>${esc(g.client_name || g.client_id)}<br><span class="muted">since ${esc(
-            new Date(g.created_at * 1000).toISOString().slice(0, 10),
-          )}${g.last_used_at ? ', last refresh ' + esc(new Date(g.last_used_at * 1000).toISOString().slice(0, 10)) : ''}</span></td>
+          (g) => `<tr><td>${esc(g.client_name || g.client_id)}<br><span class="muted">${t('account.since', {
+            date: esc(new Date(g.created_at * 1000).toISOString().slice(0, 10)),
+          })}${
+            g.last_used_at
+              ? t('account.lastRefresh', { date: esc(new Date(g.last_used_at * 1000).toISOString().slice(0, 10)) })
+              : ''
+          }</span></td>
 <td>${g.scopes.map((s) => `<code>${esc(s)}</code>`).join(' ')}</td>
-<td class="row-actions"><form method="post" action="/account/grants/${g.id}/revoke" class="inline"><input type="hidden" name="csrf" value="${csrf}"><button class="danger" type="submit">Revoke</button></form></td></tr>`,
+<td class="row-actions"><form method="post" action="/account/grants/${g.id}/revoke" class="inline"><input type="hidden" name="csrf" value="${csrf}"><button class="danger" type="submit">${esc(t('btn.revoke'))}</button></form></td></tr>`,
         )
         .join('')}</table>`
-    : '<p class="muted">No applications connected.</p>';
+    : `<p class="muted">${esc(t('account.noApps'))}</p>`;
 
   return page(
     opts,
-    `<div class="card"><h1>Your MCP server</h1>
-<p>Add this URL as a remote MCP server / custom connector in Claude or another MCP client:</p>
+    `<div class="card"><h1>${esc(t('account.heading'))}</h1>
+<p>${esc(t('account.addUrl'))}</p>
 <p><code>${esc(opts.mcpUrl)}</code></p>
-<p class="muted">Server mode: <strong>${esc(opts.mode)}</strong>.</p>
-<p class="muted">Permissions work in two layers: each <strong>mail account</strong> has an upper limit (change it with
-<em>Edit</em>), and each <strong>connected application</strong> gets the permissions you tick when connecting it. An
-app can never do more than both allow. To change an app’s permissions, revoke it below and connect it again.</p></div>
-<div class="card"><h2>Mail accounts</h2>${accounts}</div>
-<div class="card"><h2>Add mail account</h2>${accountForm(opts.csrf)}</div>
-<div class="card"><h2>Connected applications</h2>${grants}</div>
-<div class="card"><h2>Change password</h2>
+<p class="muted">${t('account.mode', { mode: esc(t(`mode.${opts.mode}`)) })}</p>
+<p class="muted">${t('account.permsExplain')}</p></div>
+<div class="card"><h2>${esc(t('account.mailAccounts'))}</h2>${accounts}</div>
+<div class="card"><h2>${esc(t('account.addMailAccount'))}</h2>${accountForm(t, opts.csrf)}</div>
+<div class="card"><h2>${esc(t('account.connectedApps'))}</h2>${grants}</div>
+<div class="card"><h2>${esc(t('account.changePassword'))}</h2>
 <form method="post" action="/account/password"><input type="hidden" name="csrf" value="${csrf}">
-<label>Current password</label><input type="password" name="current" autocomplete="current-password" required>
-<label>New password (min. 10 characters)</label><input type="password" name="password" autocomplete="new-password" minlength="10" required>
-<div class="actions"><button type="submit">Change password</button></div></form></div>`,
+<label>${esc(t('password.current'))}</label><input type="password" name="current" autocomplete="current-password" required>
+<label>${esc(t('password.new'))}</label><input type="password" name="password" autocomplete="new-password" minlength="10" required>
+<div class="actions"><button type="submit">${esc(t('password.change'))}</button></div></form></div>
+<div class="card"><h2>${esc(t('account.language'))}</h2>
+<form method="post" action="/account/lang"><input type="hidden" name="csrf" value="${csrf}">
+${['', 'en', 'fr']
+  .map(
+    (lang) =>
+      `<label class="check"><input type="radio" name="lang" value="${lang}"${(opts.user?.lang ?? '') === lang ? ' checked' : ''}> ${
+        lang === '' ? esc(t('lang.auto')) : esc(lang === 'en' ? 'English' : 'Français')
+      }</label>`,
+  )
+  .join('\n')}
+<p class="muted">${esc(t('lang.autoHint', { locales: LOCALES.map((l) => t(`lang.name.${l}`)).join(' / ') }))}</p>
+<div class="actions"><button type="submit">${esc(t('btn.save'))}</button></div></form></div>`,
   );
 }
 
 export function editAccountPage(opts: PageOptions & { account: MailAccount }): string {
-  return page(opts, `<div class="card"><h1>Edit ${esc(opts.account.name)}</h1>${accountForm(opts.csrf, opts.account)}</div>`);
+  return page(
+    opts,
+    `<div class="card"><h1>${esc(opts.t('edit.title', { name: opts.account.name }))}</h1>${accountForm(opts.t, opts.csrf, opts.account)}</div>`,
+  );
 }
 
 export function messagePage(opts: PageOptions & { heading: string; text: string }): string {

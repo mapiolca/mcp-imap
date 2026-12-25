@@ -3,6 +3,7 @@
 # 2. Create deploy/.env with MCP_DOMAIN, MCP_IMAP_SECRET_KEY and optionally MCP_IMAP_MODE.
 # 3. docker compose up -d
 # 4. docker compose exec mcp-imap node dist/index.js user add <username>
+#    or open https://<MCP_DOMAIN>/ and enter the setup code from: docker compose logs mcp-imap
 services:
   mcp-imap:
     build: ..
@@ -12,7 +13,8 @@ services:
       MCP_IMAP_PUBLIC_URL: https://${MCP_DOMAIN:?set MCP_DOMAIN in .env}
       MCP_IMAP_SECRET_KEY: ${MCP_IMAP_SECRET_KEY:?set MCP_IMAP_SECRET_KEY in .env}
       MCP_IMAP_MODE: ${MCP_IMAP_MODE:-read-only}
-      MCP_IMAP_ALLOW_REGISTRATION: ${MCP_IMAP_ALLOW_REGISTRATION:-false}
+      MCP_IMAP_ALLOW_REGISTRATION: ${MCP_IMAP_ALLOW_REGISTRATION:-}
+      MCP_IMAP_LANG: ${MCP_IMAP_LANG:-auto}
       MCP_IMAP_TRUST_PROXY: "true"
     volumes:
       - mcp-imap-data:/data

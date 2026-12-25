@@ -453,15 +453,115 @@ describe('http server', () => {
     assert.equal(location.searchParams.get('error'), 'access_denied');
     assert.equal(location.searchParams.get('state'), 's1');
   });
+
+  test('web UI language follows MCP_IMAP_LANG and Accept-Language', async () => {
+    const { DICTS, resolveLocale, translateError, translator } = await import('../dist/http/i18n.js');
+
+    // Unit level: locale resolution and error translation.
+    assert.equal(resolveLocale('auto', 'fr-CA,fr;q=0.9,en;q=0.5'), 'fr');
+    assert.equal(resolveLocale('auto', 'de-DE,de;q=0.9'), 'en');
+    assert.equal(resolveLocale('auto', undefined), 'en');
+    assert.equal(resolveLocale('fr', 'de-DE'), 'fr');
+    assert.equal(resolveLocale('en', 'fr-FR'), 'en');
+    // The user's choice (account page) wins over the server setting and the browser.
+    assert.equal(resolveLocale('auto', 'de-DE', 'fr'), 'fr');
+    assert.equal(resolveLocale('fr', 'en-US,en;q=0.9', 'en'), 'en');
+    assert.equal(resolveLocale('en', 'fr-FR', ''), 'en', 'empty user preference falls through');
+    // Accept-Language quality weights: q=0 is explicitly unacceptable, higher q wins.
+    assert.equal(resolveLocale('auto', 'fr;q=0,en;q=1'), 'en', 'q=0 language must not be picked');
+    assert.equal(resolveLocale('auto', 'fr;q=0.1,en;q=0.9'), 'en', 'higher weight wins');
+    assert.equal(resolveLocale('auto', 'de;q=0.9,fr;q=0.8,en;q=0.3'), 'fr', 'best supported language wins');
+    const t = translator('fr');
+    assert.equal(t.locale, 'fr');
+    assert.equal(t('notice.accountAdded', { name: 'default' }), 'Compte « default » ajouté.');
+    // Interpolation values are inserted literally, without replacement-pattern interpretation.
+    assert.equal(t('notice.accountAdded', { name: 'Budget $$' }), 'Compte « Budget $$ » ajouté.');
+    assert.equal(t('notice.accountAdded', { name: 'a$&b' }), 'Compte « a$&b » ajouté.');
+    assert.equal(translateError('Invalid account name.', t), 'Nom de compte invalide.');
+    assert.equal(translateError('IMAP host, username and password are required.', t), 'Serveur IMAP, identifiant et mot de passe requis.');
+    assert.equal(translateError('connection refused', t), 'connection refused', 'unknown errors pass through unchanged');
+
+    // Unsupported values are reported at startup; both dictionaries have the same keys.
+    const { loadHttpConfig } = await import('../dist/http/config.js');
+    const lang = (value) => loadHttpConfig({}, { MCP_IMAP_SECRET_KEY: 'x'.repeat(32), MCP_IMAP_LANG: value }).lang;
+    assert.equal(lang(undefined), 'auto');
+    assert.equal(lang(' FR '), 'fr');
+    assert.throws(() => lang('de'), /Invalid MCP_IMAP_LANG: de \(allowed: auto, en, fr\)/);
+    assert.deepEqual(Object.keys(DICTS.fr).sort(), Object.keys(DICTS.en).sort());
+
+    // Integration level: the default server (no MCP_IMAP_LANG) picks the browser language.
+    const enHtml = await (await fetch(`${base}/login`)).text();
+    assert.match(enHtml, /<html lang="en">/);
+    assert.match(enHtml, /Sign in to mcp-imap/);
+    const frHtml = await (await fetch(`${base}/login`, { headers: { 'accept-language': 'fr-FR,fr;q=0.9' } })).text();
+    assert.match(frHtml, /<html lang="fr">/);
+    assert.match(frHtml, /Connexion à mcp-imap/);
+
+    // Integration level: a logged-in user forces a language from the account page.
+    await browser.request('/account/lang', { method: 'POST', form: { csrf: browser.csrf(), lang: 'fr' } });
+    const accountFr = await (await browser.request('/account')).text();
+    assert.match(accountFr, /<html lang="fr">/);
+    assert.match(accountFr, /Votre serveur MCP/);
+    // Markup in translations is rendered, not shown as text.
+    const literalTags = /&lt;\/?(a|code|em|span|strong)\b/;
+    assert.doesNotMatch(accountFr, literalTags);
+    assert.match(accountFr, /chaque <strong>compte mail<\/strong>/);
+    // Errors thrown by the consent route are translated as well.
+    const expired = await browser.request('/oauth/consent', { method: 'POST', form: { csrf: browser.csrf(), request: 'unknown' } });
+    assert.equal(expired.status, 400);
+    assert.match(await expired.text(), /Demande d’autorisation expirée/);
+    // ... and back to automatic.
+    await browser.request('/account/lang', { method: 'POST', form: { csrf: browser.csrf(), lang: '' } });
+    const accountEn = await (await browser.request('/account')).text();
+    assert.match(accountEn, /<html lang="en">/);
+    assert.match(accountEn, /Your MCP server/);
+    assert.doesNotMatch(accountEn, literalTags);
+  });
 });
 
 describe('http server first-run setup and administration', () => {
-  const port = 39500 + Math.floor(Math.random() * 400);
-  const base2 = `http://localhost:${port}`;
   const dataDir = mkdtempSync(join(tmpdir(), 'mcp-imap-setup-'));
-  const env2 = { ...env, MCP_IMAP_DB: join(dataDir, 'test.db'), MCP_IMAP_PUBLIC_URL: base2, MCP_IMAP_HTTP_PORT: String(port) };
-  const browser = new Browser(base2);
-  let proc;
+  const { MCP_IMAP_ALLOW_REGISTRATION: _unused, ...baseEnv } = env;
+  const servers = [];
+
+  /** Starts a server with its own database; `code()` returns the latest setup code from its log. */
+  async function start(db, extra = {}) {
+    const port = 39500 + servers.length + Math.floor(Math.random() * 40) * 10;
+    const url = `http://localhost:${port}`;
+    const serverEnv = { ...baseEnv, MCP_IMAP_DB: join(dataDir, db), MCP_IMAP_PUBLIC_URL: url, MCP_IMAP_HTTP_PORT: String(port), ...extra };
+    const proc = spawn(process.execPath, [serverPath, 'serve', '--read-write'], { env: serverEnv, stdio: ['ignore', 'ignore', 'pipe'] });
+    let log = '';
+    proc.stderr.on('data', (d) => (log += d));
+    const server = {
+      url,
+      codes: () => [...log.matchAll(/Setup code: (\S+)/g)].map((m) => m[1]),
+      cli: (...args) => execFileSync(process.execPath, [serverPath, 'user', ...args], { env: serverEnv, input: `${PASSWORD}\n`, stdio: ['pipe', 'pipe', 'ignore'] }).toString(),
+      stop: () => new Promise((resolve) => (proc.exitCode === null ? proc.once('exit', resolve) && proc.kill() : resolve())),
+    };
+    servers.push(server);
+    for (let i = 0; i < 50; i++) {
+      try {
+        if ((await fetch(`${url}/healthz`)).ok) return server;
+      } catch {
+        // not up yet
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error(`server did not start: ${log}`);
+  }
+  after(() => Promise.all(servers.map((s) => s.stop())));
+
+  const post = (browser, path, form) => browser.request(path, { method: 'POST', form: { csrf: browser.csrf(), ...form } });
+  const setupForm = (username, code) => ({ next: '/account', username, code, password: PASSWORD, password2: PASSWORD });
+  async function login(server, username, password = PASSWORD) {
+    const browser = new Browser(server.url);
+    await browser.request('/login');
+    const res = await post(browser, '/login', { username, password });
+    return { browser, status: res.status };
+  }
+
+  let main;
+  let root;
 
   test('store: the first user ever created becomes the administrator, later ones do not', async () => {
     const store = new Store(':memory:');
@@ -470,99 +570,193 @@ describe('http server first-run setup and administration', () => {
     store.close();
   });
 
-  before(async () => {
-    proc = spawn(process.execPath, [serverPath, 'serve', '--read-write'], { env: env2, stdio: ['ignore', 'ignore', 'pipe'] });
-    let log = '';
-    proc.stderr.on('data', (d) => (log += d));
-    for (let i = 0; i < 50; i++) {
-      try {
-        if ((await fetch(`${base2}/healthz`)).ok) return;
-      } catch {
-        // not up yet
-      }
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    throw new Error(`server did not start: ${log}`);
-  });
-  after(() => proc?.kill());
-
-  test('fresh server redirects to the setup page and the first account becomes the administrator', async () => {
-    let res = await browser.request('/');
+  test('setup page needs the code from the server log', async () => {
+    main = await start('main.db');
+    root = new Browser(main.url);
+    let res = await root.request('/');
     assert.equal(res.status, 302);
     assert.equal(res.headers.get('location'), '/setup');
-    res = await browser.request('/setup');
+    res = await root.request('/setup');
     assert.equal(res.status, 200);
-    assert.match(await res.text(), /Create the administrator account/);
+    const html = await res.text();
+    assert.match(html, /Create the administrator account/);
+    const [code] = main.codes();
+    assert.ok(code, 'no setup code in the server log');
+    assert.ok(!html.includes(code), 'the setup page must not reveal the code');
 
-    res = await browser.request('/setup', {
-      method: 'POST',
-      form: { csrf: browser.csrf(), next: '/account', username: 'root', password: PASSWORD, password2: PASSWORD },
-    });
+    for (const wrong of ['', 'x', `${code}x`]) {
+      res = await post(root, '/setup', setupForm('intruder', wrong));
+      assert.equal(res.status, 403);
+      assert.match(await res.text(), /The setup code is wrong/);
+    }
+    assert.equal(main.cli('list'), '');
+
+    res = await post(root, '/setup', setupForm('root', code));
     assert.equal(res.status, 303);
     assert.match(res.headers.get('location'), /^\/account\?notice=/);
+    assert.match(main.cli('list'), /^root\tadmin\t/);
 
-    // Once a user exists the setup page is closed and the login page shows again.
-    res = await browser.request('/setup');
-    assert.equal(res.status, 303);
+    // Once a user exists, the setup page is closed, even with the right code.
+    res = await root.request('/setup');
     assert.equal(res.headers.get('location'), '/login');
-
-    const list = execFileSync(process.execPath, [serverPath, 'user', 'list'], { env: env2 }).toString();
-    assert.match(list, /^root\tadmin\t/);
+    res = await post(root, '/setup', setupForm('late', code));
+    assert.equal(res.headers.get('location'), '/login');
+    assert.equal(main.codes().length, 1);
   });
 
-  test('admin area: create a user, protect the last admin, open and close self-registration', async () => {
-    // Create a second user from the admin area.
-    let res = await browser.request('/admin/users', {
-      method: 'POST',
-      form: { csrf: browser.csrf(), username: 'bob', password: PASSWORD },
-    });
+  test('admin area: create a user, protect the last administrator', async () => {
+    let res = await post(root, '/admin/users', { username: 'bob', password: PASSWORD });
     assert.equal(res.status, 303);
-    const list = execFileSync(process.execPath, [serverPath, 'user', 'list'], { env: env2 }).toString();
-    assert.match(list, /^bob\tuser\t/m);
+    assert.match(main.cli('list'), /^bob\tuser\t/m);
+    res = await post(root, '/admin/users', { username: 'bob', password: PASSWORD });
+    assert.equal(res.status, 400);
+    assert.match(await res.text(), /already exists/);
 
-    // The admin page lists both users; find root's id in the role form of the own row.
-    const page = await (await browser.request('/admin')).text();
+    const page = await (await root.request('/admin')).text();
     const id = page.match(/\/admin\/users\/(\d+)\/role" class="inline"><input type="hidden" name="csrf"[^>]*><input type="hidden" name="role" value="user"/)?.[1];
     assert.ok(id, 'own role form not found on the admin page');
-
-    // The last administrator cannot be demoted or deleted, and not by themselves.
-    res = await browser.request(`/admin/users/${id}/role`, { method: 'POST', form: { csrf: browser.csrf(), role: 'user' } });
+    res = await post(root, `/admin/users/${id}/role`, { role: 'user' });
     assert.equal(res.status, 400);
-    res = await browser.request(`/admin/users/${id}/delete`, { method: 'POST', form: { csrf: browser.csrf() } });
+    assert.match(await res.text(), /last administrator cannot be demoted/);
+    res = await post(root, `/admin/users/${id}/delete`, {});
     assert.equal(res.status, 400);
+    res = await post(root, '/admin/users/999/delete', {});
+    assert.equal(res.status, 400);
+  });
 
-    // Self-registration is closed by default, can be opened and closed by the admin.
-    res = await browser.request('/signup');
+  test('admin area: open and close self-registration', async () => {
+    let res = await root.request('/signup');
     assert.equal(res.status, 303);
-    res = await browser.request('/admin/registration', { method: 'POST', form: { csrf: browser.csrf(), enabled: '1' } });
-    assert.equal(res.status, 303);
-    res = await browser.request('/signup');
+    await post(root, '/admin/registration', { enabled: '1' });
+    const visitor = new Browser(main.url);
+    res = await visitor.request('/signup');
     assert.equal(res.status, 200);
     // The signup form must submit to the renamed endpoint, not the OAuth /register.
     assert.match(await res.text(), /action="\/signup"/);
-    // A visitor can register through the form while registration is open.
-    // A separate browser: signing up replaces the session cookie with the new user's.
-    const visitor = new Browser(base2);
-    await visitor.request('/signup');
-    res = await visitor.request('/signup', {
-      method: 'POST',
-      form: { csrf: visitor.csrf(), next: '/account', username: 'carol', password: PASSWORD, password2: PASSWORD },
-    });
+    res = await post(visitor, '/signup', { next: '/account', username: 'carol', password: PASSWORD, password2: PASSWORD });
     assert.equal(res.status, 303);
-    const list2 = execFileSync(process.execPath, [serverPath, 'user', 'list'], { env: env2 }).toString();
-    assert.match(list2, /^carol\tuser\t/m);
-    res = await browser.request('/admin/registration', { method: 'POST', form: { csrf: browser.csrf(), enabled: '0' } });
-    assert.equal(res.status, 303);
-    res = await browser.request('/signup');
+    assert.match(main.cli('list'), /^carol\tuser\t/m);
+    await post(root, '/admin/registration', { enabled: '0' });
+    res = await new Browser(main.url).request('/signup');
     assert.equal(res.status, 303);
   });
 
-  test('non-admins get 403 on the admin area', async () => {
-    const bob = new Browser(base2);
-    await bob.request('/login');
-    const res = await bob.request('/login', { method: 'POST', form: { csrf: bob.csrf(), username: 'bob', password: PASSWORD } });
-    assert.equal(res.status, 303);
-    const admin = await bob.request('/admin');
-    assert.equal(admin.status, 403);
+  test('non-admins get 403 on all admin routes', async () => {
+    const { browser: bob } = await login(main, 'bob');
+    assert.equal((await bob.request('/admin')).status, 403);
+    for (const path of ['/admin/registration', '/admin/users', '/admin/users/2/role', '/admin/users/1/delete', '/admin/password']) {
+      assert.equal((await post(bob, path, { role: 'admin', user_id: '1', enabled: '1' })).status, 403, path);
+    }
+    // Administrators need a valid form token as well.
+    assert.equal((await root.request('/admin/registration', { method: 'POST', form: { csrf: 'x', enabled: '1' } })).status, 403);
+  });
+
+  test('password reset signs the user out and disconnects applications on request', async () => {
+    const store = new Store(join(dataDir, 'main.db'));
+    try {
+      const bob = store.findUser('bob');
+      for (const { id } of [bob, store.findUser('carol')]) {
+        const grant = store.db
+          .prepare("INSERT INTO grants (user_id, client_id, scopes, resource, created_at) VALUES (?, 'app', 'mail:read', '', 0)")
+          .run(id);
+        store.db
+          .prepare("INSERT INTO tokens (token_hash, grant_id, kind, expires_at) VALUES (?, ?, 'refresh', 9999999999)")
+          .run(`token-${id}`, grant.lastInsertRowid);
+        store.createAuthCode({ userId: id });
+      }
+      const pendingCodes = () => store.db.prepare('SELECT data FROM auth_codes').all().map((row) => JSON.parse(row.data).userId);
+      const grants = (name) => store.listGrants(store.findUser(name).id).length;
+      const { browser: session } = await login(main, 'bob');
+      const reset = (password, extra) => post(root, '/admin/password', { user_id: String(bob.id), password, ...extra });
+
+      assert.equal((await reset('new password one')).status, 303);
+      assert.equal((await session.request('/account')).status, 303, 'old session must be signed out');
+      assert.equal((await login(main, 'bob')).status, 401);
+      assert.equal((await login(main, 'bob', 'new password one')).status, 303);
+      assert.equal(grants('bob'), 1);
+
+      assert.equal((await reset('new password two', { revoke: '1' })).status, 303);
+      assert.equal(grants('bob'), 0);
+      assert.equal(grants('carol'), 1, 'other users keep their applications');
+      assert.deepEqual(pendingCodes(), [store.findUser('carol').id]);
+    } finally {
+      store.close();
+    }
+  });
+
+  test('admin area and setup page are translated', async () => {
+    await post(root, '/account/lang', { lang: 'fr' });
+    const html = await (await root.request('/admin')).text();
+    assert.match(html, /<html lang="fr">/);
+    assert.match(html, /Inscription libre/);
+    assert.doesNotMatch(html, /&lt;\/?(code|strong)\b|>(admin|err|role|setup)\.\w+</);
+    const res = await post(root, '/admin/users/999/delete', {});
+    assert.match(await res.text(), /Utilisateur introuvable/);
+  });
+
+  test('MCP_IMAP_ALLOW_REGISTRATION=false overrides the admin area', async () => {
+    await post(root, '/admin/registration', { enabled: '1' });
+    await main.stop();
+    const locked = await start('main.db', { MCP_IMAP_ALLOW_REGISTRATION: 'false' });
+    assert.equal((await new Browser(locked.url).request('/signup')).status, 303);
+    const { browser } = await login(locked, 'root');
+    await post(browser, '/account/lang', { lang: 'en' });
+    const html = await (await browser.request('/admin')).text();
+    assert.match(html, /Set by the server configuration/);
+    assert.doesNotMatch(html, /action="\/admin\/registration"/);
+    assert.equal((await post(browser, '/admin/registration', { enabled: '1' })).status, 400);
+  });
+
+  test('an empty database is never claimed without a code, whatever emptied it', async () => {
+    const server = await start('empty.db', { MCP_IMAP_ALLOW_REGISTRATION: 'true' });
+    // Open registration does not hand out the administrator account.
+    const visitor = new Browser(server.url);
+    await visitor.request('/setup');
+    let res = await post(visitor, '/signup', { username: 'intruder', password: PASSWORD, password2: PASSWORD });
+    assert.equal(res.headers.get('location'), '/setup');
+    assert.equal(server.cli('list'), '');
+
+    // A database from an earlier version: its only user is a regular user and can be deleted.
+    const store = new Store(join(dataDir, 'empty.db'));
+    try {
+      await store.createUser('old', PASSWORD);
+      store.db.exec("UPDATE users SET role = 'user'");
+      assert.equal((await visitor.request('/setup')).headers.get('location'), '/login');
+      store.deleteUser(store.findUser('old').id);
+    } finally {
+      store.close();
+    }
+    assert.equal((await visitor.request('/setup')).status, 200);
+    const [first, second] = server.codes();
+    assert.ok(second && second !== first, 'a new code is needed after the last user was deleted');
+    res = await post(visitor, '/setup', setupForm('intruder', first));
+    assert.equal(res.status, 403);
+
+    // Concurrent requests with the right code still create only one account.
+    const browsers = await Promise.all(['a1', 'a2', 'a3'].map(async (name) => {
+      const browser = new Browser(server.url);
+      await browser.request('/setup');
+      return { name, browser };
+    }));
+    await Promise.all(browsers.map(({ name, browser }) => post(browser, '/setup', setupForm(name, second))));
+    assert.match(server.cli('list'), /^a\d\tadmin\t[^\n]+\n$/);
+  });
+
+  test('databases without the role and language columns are migrated', async () => {
+    const path = join(dataDir, 'legacy.db');
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(path);
+    db.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, created_at INTEGER NOT NULL);
+      INSERT INTO users (username, password_hash, created_at) VALUES ('old', 'x', 0);`);
+    db.close();
+    const store = new Store(path);
+    try {
+      assert.deepEqual({ ...store.findUser('old') }, { id: 1, username: 'old', role: 'user', lang: '', created_at: 0 });
+      store.setUserRole(1, 'admin');
+      assert.throws(() => store.setUserRole(1, 'user'), /last administrator/);
+      assert.throws(() => store.deleteUser(1), /last administrator/);
+    } finally {
+      store.close();
+    }
   });
 });

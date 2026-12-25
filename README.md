@@ -178,9 +178,9 @@ A common setup is to register the server twice — once read-only for everyday u
 
 - `POST /mcp` – the MCP endpoint (Streamable HTTP, stateless), protected by OAuth bearer tokens
 - an OAuth 2.1 authorization server: metadata (`/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource/mcp`), dynamic client registration (`/register`), `/authorize` with PKCE (S256), `/token` with refresh token rotation, `/revoke`
-- a web UI: login, consent screen, management of mail accounts, connected applications and password
-- a first-run setup page (`/setup`): as long as the database has no user, the first visit offers to create the **administrator** account
-- an admin area (`/admin`) for administrators: open and close self-registration, create users, reset passwords, promote or demote other administrators
+- a web UI: login, consent screen, management of mail accounts, connected applications, password and UI language (English and French; each user picks a language in the account page, `MCP_IMAP_LANG` sets the default). Other languages can be added as dictionaries in [`src/http/i18n.ts`](src/http/i18n.ts)
+- a first-run setup page (`/setup`) to create the **administrator** account while the database has no user, protected by a one-time code from the server log
+- an admin area (`/admin`) for administrators: open and close self-registration, create users, reset passwords, promote or demote administrators
 
 ```
 MCP client ──(1) POST /mcp → 401 + resource metadata
@@ -212,7 +212,7 @@ export MCP_IMAP_SECRET_KEY="$(openssl rand -base64 32)"   # keep this value! it 
 node dist/index.js serve --read-write                     # http://localhost:3000
 ```
 
-Open http://localhost:3000: the setup page asks you to create the administrator account. Sign in, add a mail account and click **Test**. Then connect a client to `http://localhost:3000/mcp`, for example with the MCP Inspector (`npx @modelcontextprotocol/inspector`).
+Open http://localhost:3000 and create the administrator account with the setup code that the server printed to its log. Then add a mail account and click **Test**. Then connect a client to `http://localhost:3000/mcp`, for example with the MCP Inspector (`npx @modelcontextprotocol/inspector`).
 
 ### Production with HTTPS
 
@@ -227,7 +227,7 @@ docker compose up -d
 docker compose exec mcp-imap node dist/index.js user add alice
 ```
 
-Alternatively, skip the CLI: open `https://<your domain>/` and the setup page lets you create the administrator account.
+The first user becomes the administrator. Instead of the CLI you can also open `https://<your domain>/` and create the account there; the setup page asks for the code from `docker compose logs mcp-imap`.
 
 **b) Native TLS** with your own certificate:
 
@@ -262,7 +262,8 @@ then run `/mcp` in Claude Code to authenticate.
 | `MCP_IMAP_HTTP_PORT` | `3000` | Port |
 | `MCP_IMAP_TLS_CERT` / `MCP_IMAP_TLS_KEY` | – | PEM files to serve HTTPS directly |
 | `MCP_IMAP_DB` | `./data/mcp-imap.db` | SQLite database |
-| `MCP_IMAP_ALLOW_REGISTRATION` | `false` | Initial value of self-registration on `/signup`; administrators can open and close it any time in the web UI (`/admin`) |
+| `MCP_IMAP_ALLOW_REGISTRATION` | – | Self-registration on `/signup`. Not set: closed until an administrator opens it in the admin area; `true`: open until an administrator closes it; `false`: always closed, the admin area cannot change it |
+| `MCP_IMAP_LANG` | `auto` | Default language of the web UI (login, consent, account pages): `en`, `fr` or `auto` – with `auto` each request follows the browser's `Accept-Language`, falling back to English. Every user can also pick a language in the account page, overriding this |
 | `MCP_IMAP_TRUST_PROXY` | `false` | Trust `X-Forwarded-*` from one reverse proxy |
 | `MCP_IMAP_ACCESS_TOKEN_TTL` | `3600` | Access token lifetime in seconds |
 | `MCP_IMAP_REFRESH_TOKEN_TTL` | `2592000` | Refresh token lifetime in seconds (30 days) |
@@ -272,7 +273,12 @@ then run `/mcp` in Claude Code to authenticate.
 
 ### User management
 
-Users are managed in the web UI under **Administration** (visible to administrators only): open and close self-registration, create users, reset their passwords, promote or demote administrators. The last administrator cannot be deleted or demoted. On a fresh database, the first account created – via the setup page, self-registration or `user add` – becomes the administrator, atomically.
+Users are managed in the web UI under **Administration** (visible to administrators only): open and close self-registration, create users, reset their passwords, promote or demote administrators. The last administrator cannot be deleted or demoted.
+
+- **First administrator:** the first account becomes the administrator. Create it with `user add`, or on the setup page with the code from the server log. The code is new after every restart and is no longer valid once a user exists.
+- **Existing installations:** after an update, all users are regular users. Promote one with `user role <username> admin`.
+- **Administrators can get access to every mail account on the server**, because they can set a new password for any user and then sign in as that user. Only promote people you trust with that.
+- **Resetting a password** signs the user out of the web UI. Connected applications keep their access unless you tick *Also disconnect all applications of this user*.
 
 The CLI works without a running server (useful for scripts and recovery):
 
@@ -328,7 +334,7 @@ The commands use `MCP_IMAP_DB`; they do not need the secret key.
 | `save_note` / `delete_note` | Save, replace (`replace_id`) or delete a note of a mailbox |
 | `send_email` | Send via SMTP, store a copy in Sent, flag the original as answered when replying. Only available if SMTP is configured and sending is not disabled |
 
-`save_draft`, `send_email`, `reply_message` and `forward_messages` accept `attach_from_messages` (`[{ mailbox, uid, part? }]`) to reuse attachments of existing messages – copied on the server (max. 25 MB per draft), without passing file contents through the conversation.
+`save_draft`, `send_email`, `reply_message` and `forward_messages` accept `attach_from_messages` (`[{ mailbox, uid, part? }]`) to reuse attachments of existing messages – copied on the server (max. 25 MB per draft including the original message text), without passing file contents through the conversation.
 
 All tools take an optional `account` argument; without it, the first configured account is used. Messages are addressed by their IMAP **UID** within a mailbox.
 
@@ -379,6 +385,7 @@ Every MCP client can show text, but support for images, embedded files and links
 - Use `--no-send` if you want write access to mailboxes but never want the model to send email, and `--no-delete` if nothing may ever be deleted.
 - Check the `MCP Log` folder to see what the model changed.
 - Attachment text is untrusted input as well. Documents are parsed in an isolated worker with time and memory limits; download links are short-lived capability URLs.
+- HTML nested deeper than 1000 levels is not converted to text (a notice is returned instead), because such messages could otherwise block the server.
 - HTTP server: keep `MCP_IMAP_SECRET_KEY` secret and backed up, keep registration disabled unless you need it, and run it only behind HTTPS. The web UI uses `__Host-` cookies, CSRF tokens, a strict Content-Security-Policy and rate-limited login. Users can revoke connected applications at any time.
 
 ## Development
