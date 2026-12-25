@@ -343,7 +343,8 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
     authed((req, res, user) => {
       const requestId = str(req.body?.request);
       const request = store.getAuthRequest(requestId);
-      if (!request) throw new Error('Authorization request expired. Please start again from your MCP client.');      store.deleteAuthRequest(requestId);
+      if (!request) throw new Error('Authorization request expired. Please start again from your MCP client.');
+      store.deleteAuthRequest(requestId);
 
       const target = new URL(request.redirectUri);
       if (request.state !== undefined) target.searchParams.set('state', request.state);

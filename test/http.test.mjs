@@ -450,7 +450,7 @@ describe('http server', () => {
   });
 
   test('web UI language follows MCP_IMAP_LANG and Accept-Language', async () => {
-    const { resolveLocale, translateError, translator } = await import('../dist/http/i18n.js');
+    const { DICTS, resolveLocale, translateError, translator } = await import('../dist/http/i18n.js');
 
     // Unit level: locale resolution and error translation.
     assert.equal(resolveLocale('auto', 'fr-CA,fr;q=0.9,en;q=0.5'), 'fr');
@@ -476,6 +476,14 @@ describe('http server', () => {
     assert.equal(translateError('IMAP host, username and password are required.', t), 'Serveur IMAP, identifiant et mot de passe requis.');
     assert.equal(translateError('connection refused', t), 'connection refused', 'unknown errors pass through unchanged');
 
+    // Unsupported values are reported at startup; both dictionaries have the same keys.
+    const { loadHttpConfig } = await import('../dist/http/config.js');
+    const lang = (value) => loadHttpConfig({}, { MCP_IMAP_SECRET_KEY: 'x'.repeat(32), MCP_IMAP_LANG: value }).lang;
+    assert.equal(lang(undefined), 'auto');
+    assert.equal(lang(' FR '), 'fr');
+    assert.throws(() => lang('de'), /Invalid MCP_IMAP_LANG: de \(allowed: auto, en, fr\)/);
+    assert.deepEqual(Object.keys(DICTS.fr).sort(), Object.keys(DICTS.en).sort());
+
     // Integration level: the default server (no MCP_IMAP_LANG) picks the browser language.
     const enHtml = await (await fetch(`${base}/login`)).text();
     assert.match(enHtml, /<html lang="en">/);
@@ -489,10 +497,19 @@ describe('http server', () => {
     const accountFr = await (await browser.request('/account')).text();
     assert.match(accountFr, /<html lang="fr">/);
     assert.match(accountFr, /Votre serveur MCP/);
+    // Markup in translations is rendered, not shown as text.
+    const literalTags = /&lt;\/?(a|code|em|span|strong)\b/;
+    assert.doesNotMatch(accountFr, literalTags);
+    assert.match(accountFr, /chaque <strong>compte mail<\/strong>/);
+    // Errors thrown by the consent route are translated as well.
+    const expired = await browser.request('/oauth/consent', { method: 'POST', form: { csrf: browser.csrf(), request: 'unknown' } });
+    assert.equal(expired.status, 400);
+    assert.match(await expired.text(), /Demande d’autorisation expirée/);
     // ... and back to automatic.
     await browser.request('/account/lang', { method: 'POST', form: { csrf: browser.csrf(), lang: '' } });
     const accountEn = await (await browser.request('/account')).text();
     assert.match(accountEn, /<html lang="en">/);
     assert.match(accountEn, /Your MCP server/);
+    assert.doesNotMatch(accountEn, literalTags);
   });
 });

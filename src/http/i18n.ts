@@ -77,11 +77,11 @@ const en: Record<string, string> = {
   'account.connectedApps': 'Connected applications',
   'account.changePassword': 'Change password',
   'account.language': 'Language',
-  'lang.auto': 'Automatic (browser language)',
+  'lang.auto': 'Automatic',
   'lang.name.en': 'English',
   'lang.name.fr': 'French',
   'lang.autoHint':
-    'The server default applies when the browser does not ask for a supported language ({locales}).',
+    'Automatic uses the language set for this server. If none is set, your browser decides; if it asks for none of the available languages ({locales}), English is used.',
   'notice.langSaved': 'Language saved.',
   'account.noAccounts': 'No mail accounts yet.',
   'account.noApps': 'No applications connected.',
@@ -217,11 +217,11 @@ const fr: Record<string, string> = {
   'account.connectedApps': 'Applications connectées',
   'account.changePassword': 'Changer le mot de passe',
   'account.language': 'Langue',
-  'lang.auto': 'Automatique (langue du navigateur)',
+  'lang.auto': 'Automatique',
   'lang.name.en': 'anglais',
   'lang.name.fr': 'français',
   'lang.autoHint':
-    'La valeur par défaut du serveur s’applique lorsque le navigateur ne demande aucune langue prise en charge ({locales}).',
+    '« Automatique » utilise la langue définie pour ce serveur. Si aucune n’est définie, votre navigateur décide ; s’il ne demande aucune des langues disponibles ({locales}), l’anglais est utilisé.',
   'notice.langSaved': 'Langue enregistrée.',
   'account.noAccounts': 'Aucun compte mail pour le moment.',
   'account.noApps': 'Aucune application connectée.',
@@ -292,7 +292,7 @@ const fr: Record<string, string> = {
   'err.accountNotFound': 'Compte mail introuvable.',
 };
 
-const DICTS: Record<Locale, Record<string, string>> = { en, fr };
+export const DICTS: Record<Locale, Record<string, string>> = { en, fr };
 
 export function translator(locale: Locale): Translator {
   const dict = DICTS[locale] ?? DICTS.en;
@@ -320,7 +320,6 @@ export function resolveLocale(serverLang: string, acceptLanguage: string | undef
   if (user === 'en' || user === 'fr') return user;
   const setting = (serverLang || 'auto').trim().toLowerCase();
   if (setting === 'en' || setting === 'fr') return setting;
-  if (setting !== 'auto' && LOCALES.includes(setting as Locale)) return setting as Locale;
   // Accept-Language entries with their quality weights; q=0 means explicitly unacceptable.
   // The stable sort keeps the header order between entries of equal weight.
   const entries = (acceptLanguage ?? '')
@@ -357,6 +356,7 @@ export function translateError(message: string, t: Translator): string {
     [/^Invalid account name\.$/, () => t('formerr.invalidName')],
     [/^IMAP host, username and password are required\.$/, () => t('formerr.imapRequired')],
     [/^Passwords do not match\.$/, () => t('register.mismatch')],
+    [/^Authorization request expired\. Please start again from your MCP client\.$/, () => t('consent.expiredRetry')],
   ];
   for (const [re, translate] of patterns) {
     const m = message.match(re);

@@ -250,7 +250,7 @@ export function accountPage(
 <p>${esc(t('account.addUrl'))}</p>
 <p><code>${esc(opts.mcpUrl)}</code></p>
 <p class="muted">${t('account.mode', { mode: esc(t(`mode.${opts.mode}`)) })}</p>
-<p class="muted">${esc(t('account.permsExplain'))}</p></div>
+<p class="muted">${t('account.permsExplain')}</p></div>
 <div class="card"><h2>${esc(t('account.mailAccounts'))}</h2>${accounts}</div>
 <div class="card"><h2>${esc(t('account.addMailAccount'))}</h2>${accountForm(t, opts.csrf)}</div>
 <div class="card"><h2>${esc(t('account.connectedApps'))}</h2>${grants}</div>

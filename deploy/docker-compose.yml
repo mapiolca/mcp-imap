@@ -13,6 +13,7 @@ services:
       MCP_IMAP_SECRET_KEY: ${MCP_IMAP_SECRET_KEY:?set MCP_IMAP_SECRET_KEY in .env}
       MCP_IMAP_MODE: ${MCP_IMAP_MODE:-read-only}
       MCP_IMAP_ALLOW_REGISTRATION: ${MCP_IMAP_ALLOW_REGISTRATION:-false}
+      MCP_IMAP_LANG: ${MCP_IMAP_LANG:-auto}
       MCP_IMAP_TRUST_PROXY: "true"
     volumes:
       - mcp-imap-data:/data
