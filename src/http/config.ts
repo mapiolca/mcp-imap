@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { type BaseConfig, ConfigError, type ExtractConfig, type Mode } from '../config.js';
+import { type Locale, LOCALES } from './i18n.js';
 
 export interface HttpConfig {
   mode: Mode;
@@ -15,6 +16,8 @@ export interface HttpConfig {
   dbPath: string;
   secretKey: string;
   allowRegistration: boolean;
+  /** Web UI language, or `auto` to follow `Accept-Language` per request (default). */
+  lang: Locale | 'auto';
   trustProxy: boolean;
   accessTokenTtl: number;
   refreshTokenTtl: number;
@@ -41,6 +44,13 @@ function int(value: string | undefined, fallback: number, name: string): number 
   const n = Number.parseInt(value, 10);
   if (!Number.isInteger(n) || n <= 0) throw new ConfigError(`Invalid number for ${name}: ${value}`);
   return n;
+}
+
+function uiLang(value: string | undefined): Locale | 'auto' {
+  const lang = value?.trim().toLowerCase() || 'auto';
+  const allowed = ['auto', ...LOCALES];
+  if (!allowed.includes(lang)) throw new ConfigError(`Invalid MCP_IMAP_LANG: ${value} (allowed: ${allowed.join(', ')})`);
+  return lang as Locale | 'auto';
 }
 
 export function loadHttpConfig(
@@ -91,6 +101,7 @@ export function loadHttpConfig(
     dbPath: env.MCP_IMAP_DB || './data/mcp-imap.db',
     secretKey,
     allowRegistration: bool(env.MCP_IMAP_ALLOW_REGISTRATION, false, 'MCP_IMAP_ALLOW_REGISTRATION'),
+    lang: uiLang(env.MCP_IMAP_LANG),
     trustProxy: bool(env.MCP_IMAP_TRUST_PROXY, false, 'MCP_IMAP_TRUST_PROXY'),
     accessTokenTtl: int(env.MCP_IMAP_ACCESS_TOKEN_TTL, 3600, 'MCP_IMAP_ACCESS_TOKEN_TTL'),
     refreshTokenTtl: int(env.MCP_IMAP_REFRESH_TOKEN_TTL, 30 * 24 * 3600, 'MCP_IMAP_REFRESH_TOKEN_TTL'),
